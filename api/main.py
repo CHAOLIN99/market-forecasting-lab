@@ -192,8 +192,16 @@ async def search(q: str = Query(..., min_length=1, max_length=40)) -> Dict[str, 
     except ProviderError:
         log.exception("search failed for %r", q)
         raise HTTPException(status_code=502, detail="Search is unavailable right now. Please try again shortly.") from None
-    # Prices are labelled in USD, so only US listings (no exchange suffix like VOD.L) are offered.
-    return {"results": [h.to_dict() for h in hits if TICKER_RE.match(h.symbol.upper())]}
+    # Prices are labelled in USD, so only US listings (no exchange suffix like VOD.L) are offered,
+    # each ticker once: the page is per ticker, so a second row for it would open the same page.
+    results: List[Dict[str, Any]] = []
+    seen = set()
+    for h in hits:
+        symbol = h.symbol.upper()
+        if TICKER_RE.match(symbol) and symbol not in seen:
+            seen.add(symbol)
+            results.append(h.to_dict())
+    return {"results": results}
 
 
 @app.get("/api/analyze/{ticker}")

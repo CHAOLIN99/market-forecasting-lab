@@ -2,7 +2,7 @@
 
 Two projects share this repository and one Python environment: **Candle Compass**, a website that shows beginners calibrated up/down odds for US stocks, and a **research pipeline** that tests next-day return forecasts for five tech stocks. No trained models or results are committed right now; see [Status](#status).
 
-**Candle Compass link:** <https://chaolin99.github.io/market-forecasting-lab/> (not live yet: the first deploy is waiting on the setup steps in [Host it](#host-it-github-pages--render)).
+**Candle Compass link:** <https://chaolin99.github.io/market-forecasting-lab/> (live since 2026-12-05; API at <https://candle-compass-api.onrender.com>, see [Host it](#host-it-github-pages--render)).
 
 ## Status
 
@@ -10,7 +10,8 @@ Trained models and results were removed on 2026-12-05. The research results pred
 
 - the Candle Compass site works but reports the up/down model as not deployed (chart analysis and similar-chart odds still work);
 - the research dashboard shows "Dashboard data not found" until `run_experiment.py` regenerates `results/`;
-- hosting is set up (GitHub Pages for the site, Render for the API, merged in pull request #1 on 2026-12-05) but not deployed: Pages is turned on (2026-12-05), but the `API_BASE` variable is not set and the Render service and Tiingo key don't exist yet, so deploy runs stop at their `API_BASE` check. Hugging Face was considered and dropped: its Docker Spaces need a paid plan.
+- the site is live (2026-12-05): GitHub Pages serves `web/`, and the API runs on Render's free plan at <https://candle-compass-api.onrender.com> with Tiingo data (`API_BASE` is set to that address). The free plan sleeps after about 15 idle minutes, so the first visit after a pause can take up to a minute. Tiingo's terms tie display on a public site to a paid plan; check the key's plan covers it. Hugging Face was considered and dropped: its Docker Spaces need a paid plan.
+- search lists each US ticker once: the Tiingo provider keeps active US listings only (its search also returns e.g. AAPL's Canadian listing) and the `/api/search` route drops repeated tickers for either provider.
 
 The first K-line run (2026-12-05, 181 tickers) is in git history (commit `3b2b0c7`). It failed the gate on all three horizons: validation picked epoch 0, so its up/down odds equalled the normal odds (test AUC 0.49–0.50). Its likely range (79–81% test coverage) and volatility forecast passed. The normal odds themselves were not well calibrated on 2022+ for 1 month and 3 months (ECE 0.053 and 0.079).
 

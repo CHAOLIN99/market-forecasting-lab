@@ -211,15 +211,22 @@ class TiingoProvider:
         return self._hist.get_or_set((ticker, years), fetch)
 
     def search(self, query: str, limit: int = 8) -> List[SearchHit]:
-        rows = self._get("/tiingo/utilities/search", {"query": query, "limit": limit})
-        hits = []
+        # Tiingo lists the same ticker once per country (AAPL in the US and in Canada) and keeps
+        # delisted symbols; ask for extra rows so `limit` remain after keeping active US listings.
+        rows = self._get("/tiingo/utilities/search", {"query": query, "limit": limit * 3})
+        hits: List[SearchHit] = []
+        seen = set()
         for r in rows:
             kind = (r.get("assetType") or "").upper()
             if kind == "STOCK":
                 kind = "EQUITY"
-            if kind not in ("EQUITY", "ETF"):
+            symbol = (r.get("ticker") or "").upper()
+            if kind not in ("EQUITY", "ETF") or r.get("countryCode") != "US" or r.get("isActive") is False:
                 continue
-            hits.append(SearchHit(r.get("ticker", "").upper(), r.get("name", ""), r.get("countryCode", ""), kind))
+            if not symbol or symbol in seen:
+                continue
+            seen.add(symbol)
+            hits.append(SearchHit(symbol, r.get("name", ""), "US", kind))
         return hits[:limit]
 
     def display_name(self, ticker: str) -> str:

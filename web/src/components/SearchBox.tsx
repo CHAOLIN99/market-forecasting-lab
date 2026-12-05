@@ -116,7 +116,7 @@ export function SearchBox({ onPick, big = false, id }: { onPick: (symbol: string
             >
               <span className="sym">{h.symbol}</span>
               <span className="nm">{h.name}</span>
-              <span className="ex">{h.kind === 'ETF' ? 'Fund' : h.exchange}</span>
+              <span className="ex">{h.kind === 'ETF' ? 'Fund' : 'Stock'}</span>
             </li>
           ))}
         </ul>
