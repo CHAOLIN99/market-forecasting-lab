@@ -139,6 +139,7 @@ Otherwise the site shows the normal odds and explains why. The likely range is s
 
 ```bash
 python -m kline_model.data                 # cache prices (SPY + universe), VIX and the v3 context series in data/universe/ (sources in _manifest.json); needs internet
+python -m kline_model.screen --out results/kline_screen   # screen candidate inputs (plan section 5) on training/validation only; CPU
 python -m kline_model.train                # full run; writes saved_models/kline/{model.onnx, meta.json, report.md}
 python -m kline_model.train --limit 40 --epochs 3 --epoch-samples 60000 --out /tmp/kline_smoke   # quick check; never into saved_models
 ```

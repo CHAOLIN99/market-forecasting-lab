@@ -97,6 +97,9 @@ pass the test in section 5; nothing here is accepted yet.
      keeps its shape but loses its timing); a placebo that passes means the screen is too loose.
    - Then test the kept inputs together, to catch ones that only repeat each other.
    - Record every result (kept or dropped), the number of tests and the placebo results in section 7.
+   - Implemented in `kline_model/screen.py`; the inputs and their timing are `features.candidate_inputs`
+     (context series lagged one trading day; the joint check is backward elimination on validation
+     log loss, so one of two inputs that repeat each other is kept).
    - The 2022+ test period is not touched. It is used once, by the full run's honesty gate.
 
 The daily chart shape (60 candles) is a whole window, not one number, so it can't be screened this
