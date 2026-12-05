@@ -1,5 +1,6 @@
 """
-Train, calibrate, evaluate and export the K-line up/down model.
+Train, calibrate, evaluate and export the K-line model: up/down and "beats the S&P 500" odds for
+1 month and 3 months, each gated separately on the served tickers' test period.
 
     python -m kline_model.train                          # full run (cluster)
     python -m kline_model.train --limit 40 --epochs 3 --out /tmp/kline_smoke   # quick check (--out required)
@@ -31,11 +32,12 @@ from kline_model import dataset as D
 from kline_model import bootstrap as B
 from kline_model import evaluate as E
 from kline_model import features as F
-from kline_model.data import read_universe
+from kline_model.data import read_no_beat, read_served, read_universe
 from kline_model.model import QUANTILES, KLineNet, pinball
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "saved_models" / "kline"
+OUTCOMES = ("up", "beat")  # label array on the Pool, logit index in the model output
 
 
 def device() -> torch.device:
@@ -52,41 +54,59 @@ def seed_all(seed: int) -> None:
     torch.manual_seed(seed)
 
 
-def batch(pool: D.Pool, rows: np.ndarray, dev: torch.device):
+def inputs(pool: D.Pool, rows: np.ndarray, dev: torch.device):
     x = torch.from_numpy(pool.windows(rows)).to(dev)
+    m = torch.from_numpy(pool.month_windows(rows)).to(dev)
     s = torch.from_numpy(pool.scalars[rows]).to(dev)
+    return x, m, s
+
+
+def batch(pool: D.Pool, rows: np.ndarray, dev: torch.device):
     up = torch.from_numpy(pool.up[rows]).to(dev)
+    bt = torch.from_numpy(pool.beat[rows]).to(dev)
     rz = torch.from_numpy(pool.ret_z[rows]).to(dev)
     lv = torch.from_numpy(pool.logvol[rows]).to(dev)
-    return x, s, up, rz, lv
+    return inputs(pool, rows, dev), up, bt, rz, lv
 
 
-def loss_fn(out, up, rz, lv, w_q: float, w_v: float):
-    up_logit, quant, logvol, _ = out
-    m_up = ~torch.isnan(up)
-    bce = torch.nn.functional.binary_cross_entropy_with_logits(
-        up_logit[m_up], up[m_up]
-    ) if m_up.any() else up_logit.sum() * 0
+def _bce(logit: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+    m = ~torch.isnan(y)
+    return torch.nn.functional.binary_cross_entropy_with_logits(logit[m], y[m]) if m.any() else logit.sum() * 0
+
+
+def loss_fn(out, up, bt, rz, lv, w_q: float, w_v: float):
+    up_logit, beat_logit, quant, logvol, _ = out
     m_rz = ~torch.isnan(rz)
     q = pinball(quant, torch.nan_to_num(rz), m_rz.float())
     m_lv = ~torch.isnan(lv)
     v = torch.nn.functional.smooth_l1_loss(logvol[m_lv], lv[m_lv]) if m_lv.any() else logvol.sum() * 0
-    return bce + w_q * q + w_v * v, bce
+    return _bce(up_logit, up) + _bce(beat_logit, bt) + w_q * q + w_v * v
 
 
 @torch.no_grad()
 def predict(model: KLineNet, pool: D.Pool, rows: np.ndarray, dev: torch.device, bs: int = 4096) -> Dict[str, np.ndarray]:
     model.eval()
-    outs = {"logit": [], "quant": [], "logvol": []}
+    outs = {"up": [], "beat": [], "quant": [], "logvol": []}
     for i in range(0, len(rows), bs):
-        r = rows[i: i + bs]
-        x = torch.from_numpy(pool.windows(r)).to(dev)
-        s = torch.from_numpy(pool.scalars[r]).to(dev)
-        lg, q, lv, _ = model(x, s)
-        outs["logit"].append(lg.float().cpu().numpy())
+        up, bt, q, lv, _ = model(*inputs(pool, rows[i: i + bs], dev))
+        outs["up"].append(up.float().cpu().numpy())
+        outs["beat"].append(bt.float().cpu().numpy())
         outs["quant"].append(q.float().cpu().numpy())
         outs["logvol"].append(lv.float().cpu().numpy())
     return {k: np.concatenate(v) if v else np.zeros((0,)) for k, v in outs.items()}
+
+
+def mean_log_loss(pred: Dict[str, np.ndarray], pool: D.Pool, rows: np.ndarray) -> float:
+    """Mean validation log loss over both outcomes and every horizon with known labels."""
+    losses = []
+    for name in OUTCOMES:
+        y = getattr(pool, name)[rows]
+        p = E.sigmoid(pred[name])
+        for j in range(y.shape[1]):
+            m = ~np.isnan(y[:, j])
+            if m.any():
+                losses.append(E.log_loss(p[m, j], y[m, j]))
+    return float(np.mean(losses))
 
 
 def train(args: argparse.Namespace, pool: D.Pool, dev: torch.device) -> KLineNet:
@@ -98,12 +118,9 @@ def train(args: argparse.Namespace, pool: D.Pool, dev: torch.device) -> KLineNet
     va_fixed = rng.choice(va, size=min(len(va), args.val_samples), replace=False)
 
     def validate() -> tuple[float, float]:
-        """(log loss of the up/down head, loss of the range + volatility heads) on validation."""
+        """(log loss of the two probability heads, loss of the range + volatility heads) on validation."""
         pred = predict(model, pool, va_fixed, dev)
-        y = pool.up[va_fixed]
-        p = E.sigmoid(pred["logit"])
-        m = ~np.isnan(y)
-        ll = float(np.mean([E.log_loss(p[m[:, j], j], y[m[:, j], j]) for j in range(y.shape[1])]))
+        ll = mean_log_loss(pred, pool, va_fixed)
         rz = torch.from_numpy(pool.ret_z[va_fixed])
         q = pinball(torch.from_numpy(pred["quant"]), torch.nan_to_num(rz), (~torch.isnan(rz)).float()).item()
         lv = pool.logvol[va_fixed]
@@ -114,7 +131,7 @@ def train(args: argparse.Namespace, pool: D.Pool, dev: torch.device) -> KLineNet
     def snap() -> Dict[str, torch.Tensor]:
         return {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
 
-    # Epoch 0: the untrained up/down head predicts exactly the normal odds. Training must beat this.
+    # Epoch 0: the untrained probability heads predict exactly the normal odds. Training must beat this.
     best, _ = validate()
     best_state, best_epoch = snap(), 0
     best_aux, best_aux_state = math.inf, None
@@ -129,13 +146,13 @@ def train(args: argparse.Namespace, pool: D.Pool, dev: torch.device) -> KLineNet
         rows = rng.choice(tr, size=min(len(tr), args.epoch_samples), replace=False)
         total = 0.0
         for i in range(0, len(rows), args.batch_size):
-            x, s, up, rz, lv = batch(pool, rows[i: i + args.batch_size], dev)
-            loss, _ = loss_fn(model(x, s), up, rz, lv, args.w_quantile, args.w_vol)
+            xin, up, bt, rz, lv = batch(pool, rows[i: i + args.batch_size], dev)
+            loss = loss_fn(model(*xin), up, bt, rz, lv, args.w_quantile, args.w_vol)
             opt.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step()
-            total += loss.item() * len(x)
+            total += loss.item() * len(up)
         val_ll, val_aux = validate()
         print(f"[train] epoch {epoch}: train loss {total / len(rows):.4f}, val log loss {val_ll:.5f}, "
               f"val range/vol loss {val_aux:.5f} ({time.time() - t0:.0f}s)")
@@ -149,13 +166,14 @@ def train(args: argparse.Namespace, pool: D.Pool, dev: torch.device) -> KLineNet
                 print("[train] early stop")
                 break
     if best_epoch == 0 and best_aux_state is not None:
-        # No epoch beat the normal odds. Keep the trained range/volatility heads, and switch the
-        # up/down adjustment off so that head outputs exactly the normal odds.
-        print("[train] up/down head never beat the normal odds on validation; using normal odds")
+        # No epoch beat the normal odds. Keep the trained range/volatility heads, and switch both
+        # probability adjustments off so those heads output exactly the normal odds.
+        print("[train] probability heads never beat the normal odds on validation; using normal odds")
         model.load_state_dict(best_aux_state)
         with torch.no_grad():
-            model.adjust.weight.zero_()
-            model.adjust.bias.zero_()
+            for layer in (model.adjust, model.beat_adjust):
+                layer.weight.zero_()
+                layer.bias.zero_()
     else:
         print(f"[train] using epoch {best_epoch}")
         model.load_state_dict(best_state)
@@ -174,60 +192,79 @@ def logistic_baseline(X: np.ndarray, y: np.ndarray) -> LogisticRegression:
     return LogisticRegression(max_iter=2000, C=1.0).fit(X[m], y[m].astype(int))
 
 
-def evaluate_all(model: KLineNet, pool: D.Pool, dev: torch.device, args: argparse.Namespace) -> Dict:
-    va, te = pool.splits["val"], pool.splits["test"]
+def _gate_outcome(name: str, j: int, key: str, pv: Dict, pt: Dict, pool: D.Pool, va: np.ndarray,
+                  te: np.ndarray, X: Dict[str, np.ndarray], tr_rows: np.ndarray, seed: int) -> tuple[float, Dict]:
+    """Calibrate one outcome/horizon on validation and run the honesty gate on test."""
+    labels = getattr(pool, name)
+    col = 1 + j if name == "up" else 1 + len(F.HORIZONS) + j  # this outcome's normal odds in SCALARS
+    yv, yt = labels[va, j], labels[te, j]
+    mv, mt = ~np.isnan(yv), ~np.isnan(yt)
+    if mv.sum() < 100:
+        # a = 0 is the normal odds: without validation evidence the model's adjustment is not used
+        return 0.0, {"available": False, "reason": "too few validation outcomes", "n": int(mt.sum())}
+    prior_v = E.logit(np.clip(pool.scalars[va][mv, col] + 0.5, 0.02, 0.98))
+    cal = E.AdjustmentScale().fit(pv[name][mv, j], prior_v, yv[mv])
+    if mt.sum() < 100:
+        return cal.a, {"available": False, "reason": "too few test outcomes", "n": int(mt.sum())}
+    y = yt[mt]
+    prior_t = E.logit(np.clip(pool.scalars[te][mt, col] + 0.5, 0.02, 0.98))
+    p_model = cal(pt[name][mt, j], prior_t)
+    p_normal = np.clip(pool.scalars[te][mt, col] + 0.5, 0.01, 0.99)
+    lr = logistic_baseline(X["train"], labels[tr_rows, j])
+    lr_cal = E.Platt().fit(E.logit(lr.predict_proba(X["val"][mv])[:, 1]), yv[mv])
+    p_lr = lr_cal(E.logit(lr.predict_proba(X["test"][mt])[:, 1]))
+    m_sum, n_sum = E.summarize(p_model, y), E.summarize(p_normal, y)
+    boot = B.month_block_bootstrap(p_model, p_normal, y, pool.dates[te][mt],
+                                   block_months=B.BLOCK_MONTHS[key], seed=seed)
+    return cal.a, {
+        "available": True,
+        "horizon_days": F.HORIZONS[key],
+        "model": m_sum,
+        "model_uncalibrated": E.summarize(E.sigmoid(pt[name][mt, j]), y),
+        "normal_odds": n_sum,
+        "logistic_baseline": E.summarize(p_lr, y),
+        "bootstrap_vs_normal": boot,
+        "gate": E.gate(m_sum, n_sum, boot),
+        "reliability": E.reliability(p_model, y),
+        "prob_spread": {"p05": float(np.quantile(p_model, 0.05)), "p95": float(np.quantile(p_model, 0.95))},
+    }
+
+
+def served_rows(pool: D.Pool, rows: np.ndarray, served: set) -> np.ndarray:
+    ids = np.array([i for i, t in enumerate(pool.tickers) if t in served], dtype=pool.ticker_id.dtype)
+    return rows[np.isin(pool.ticker_id[rows], ids)]
+
+
+def evaluate_all(model: KLineNet, pool: D.Pool, dev: torch.device, args: argparse.Namespace, served: set) -> Dict:
+    """Calibration and gates use served tickers only, so the verdict matches what the site can show."""
+    va = served_rows(pool, pool.splits["val"], served)
+    te = served_rows(pool, pool.splits["test"], served)
     pv = predict(model, pool, va, dev)
     pt = predict(model, pool, te, dev)
-    results: Dict[str, Dict] = {}
+    results: Dict[str, Dict] = {"up": {}, "beat": {}}
     calibration: Dict[str, Dict[str, float]] = {}
     rng = np.random.default_rng(args.seed)
     tr = pool.splits["train"]
     tr_rows = rng.choice(tr, size=min(len(tr), args.baseline_samples), replace=False)
-    X_tr, X_va, X_te = summary_matrix(pool, tr_rows), summary_matrix(pool, va), summary_matrix(pool, te)
-    for j, (key, h) in enumerate(F.HORIZONS.items()):
-        yv, yt = pool.up[va, j], pool.up[te, j]
-        mv, mt = ~np.isnan(yv), ~np.isnan(yt)
-        prior_v = E.logit(np.clip(pool.scalars[va][mv, 1 + j] + 0.5, 0.02, 0.98))
-        cal = E.AdjustmentScale().fit(pv["logit"][mv, j], prior_v, yv[mv])
+    X = {"train": summary_matrix(pool, tr_rows), "val": summary_matrix(pool, va), "test": summary_matrix(pool, te)}
+    for j, key in enumerate(F.HORIZONS):
+        a_up, results["up"][key] = _gate_outcome("up", j, key, pv, pt, pool, va, te, X, tr_rows, args.seed)
+        a_beat, results["beat"][key] = _gate_outcome("beat", j, key, pv, pt, pool, va, te, X, tr_rows, args.seed)
+        yv = pool.up[va, j]
+        mv = ~np.isnan(yv)
         qv = pv["quant"][mv, j]
         k = E.fit_range_scale(qv[:, 0], qv[:, 1], qv[:, 2], pool.ret_z[va][mv, j])
-        calibration[key] = {"adjustment_scale": cal.a, "range_scale": k}
-        if mt.sum() < 100:
-            results[key] = {"available": False, "reason": "too few test outcomes", "n": int(mt.sum())}
-            continue
-        y = yt[mt]
-        prior_t = E.logit(np.clip(pool.scalars[te][mt, 1 + j] + 0.5, 0.02, 0.98))
-        p_model = cal(pt["logit"][mt, j], prior_t)
-        p_raw = E.sigmoid(pt["logit"][mt, j])
-        p_normal = np.clip(pool.scalars[te][mt, 1 + j] + 0.5, 0.01, 0.99)
-
-        lr = logistic_baseline(X_tr, pool.up[tr_rows, j])
-        lr_cal = E.Platt().fit(E.logit(lr.predict_proba(X_va[mv])[:, 1]), yv[mv])
-        p_lr = lr_cal(E.logit(lr.predict_proba(X_te[mt])[:, 1]))
-
-        m_sum = E.summarize(p_model, y)
-        n_sum = E.summarize(p_normal, y)
-        boot = B.month_block_bootstrap(p_model, p_normal, y, pool.dates[te][mt],
-                                       block_months=B.BLOCK_MONTHS[key], seed=args.seed)
-        q = pt["quant"][mt, j]
-        rz = pool.ret_z[te][mt, j]
-        lo = q[:, 1] - k * (q[:, 1] - q[:, 0])
-        hi = q[:, 1] + k * (q[:, 2] - q[:, 1])
-        coverage = float(np.mean((rz >= lo) & (rz <= hi)))
-        results[key] = {
-            "available": True,
-            "horizon_days": h,
-            "model": m_sum,
-            "model_uncalibrated": E.summarize(p_raw, y),
-            "normal_odds": n_sum,
-            "logistic_baseline": E.summarize(p_lr, y),
-            "bootstrap_vs_normal": boot,
-            "gate": E.gate(m_sum, n_sum, boot),
-            "reliability": E.reliability(p_model, y),
-            "range_coverage_p10_p90": coverage,
-            "range_gate_passed": bool(E.RANGE_COVERAGE[0] <= coverage <= E.RANGE_COVERAGE[1]),
-            "prob_spread": {"p05": float(np.quantile(p_model, 0.05)), "p95": float(np.quantile(p_model, 0.95))},
-        }
+        calibration[key] = {"adjustment_scale": a_up, "beat_adjustment_scale": a_beat, "range_scale": k}
+        res = results["up"][key]
+        if res.get("available"):
+            mt = ~np.isnan(pool.up[te, j])
+            q = pt["quant"][mt, j]
+            rz = pool.ret_z[te][mt, j]
+            lo = q[:, 1] - k * (q[:, 1] - q[:, 0])
+            hi = q[:, 1] + k * (q[:, 2] - q[:, 1])
+            coverage = float(np.mean((rz >= lo) & (rz <= hi)))
+            res["range_coverage_p10_p90"] = coverage
+            res["range_gate_passed"] = bool(E.RANGE_COVERAGE[0] <= coverage <= E.RANGE_COVERAGE[1])
     # Volatility: realized 21-day swings are on average below the past year's, so "no change" is a
     # weak baseline. The model must also beat a constant (the training-period median ratio), by a
     # margin, consistently across 1-month blocks.
@@ -250,7 +287,10 @@ def evaluate_all(model: KLineNet, pool: D.Pool, dev: torch.device, args: argpars
         "bootstrap": vboot,
         "passed": bool(mae_model < 0.95 * float(best_base.mean()) and vboot["win_share"] >= B.MIN_BOOT_WIN),
     }
-    return {"horizons": results, "calibration": calibration, "volatility": vol}
+    return {"horizons": results["up"], "beat": results["beat"], "calibration": calibration, "volatility": vol}
+
+
+ONNX_OUTPUTS = ("up_logit", "beat_logit", "quantiles", "logvol")
 
 
 class _Export(torch.nn.Module):
@@ -258,9 +298,9 @@ class _Export(torch.nn.Module):
         super().__init__()
         self.m = m
 
-    def forward(self, x, s):
-        up_logit, quant, logvol, _ = self.m(x, s)
-        return up_logit, quant, logvol
+    def forward(self, x, m, s):
+        up_logit, beat_logit, quant, logvol, _ = self.m(x, m, s)
+        return up_logit, beat_logit, quant, logvol
 
 
 def export_onnx(model: KLineNet, path: Path) -> None:
@@ -269,41 +309,37 @@ def export_onnx(model: KLineNet, path: Path) -> None:
     # which would otherwise switch the whole model back to training (dropout on).
     wrapper = _Export(model).eval()
     x = torch.zeros(2, F.LOOKBACK, len(F.CHANNELS))
+    m = torch.zeros(2, F.MONTH_LOOKBACK, len(F.MONTH_CHANNELS))
     s = torch.zeros(2, len(F.SCALARS))
     torch.onnx.export(
-        wrapper, (x, s), str(path), input_names=["x", "s"],
-        output_names=["up_logit", "quantiles", "logvol"],
-        dynamic_axes={"x": {0: "batch"}, "s": {0: "batch"}, "up_logit": {0: "batch"},
-                      "quantiles": {0: "batch"}, "logvol": {0: "batch"}},
+        wrapper, (x, m, s), str(path), input_names=["x", "m", "s"],
+        output_names=list(ONNX_OUTPUTS),
+        dynamic_axes={name: {0: "batch"} for name in ("x", "m", "s", *ONNX_OUTPUTS)},
         opset_version=17, dynamo=False,
     )
     import onnxruntime as ort
 
     rng = np.random.default_rng(0)
     xt = rng.normal(size=(4, F.LOOKBACK, len(F.CHANNELS))).astype(np.float32)
+    mt = rng.normal(size=(4, F.MONTH_LOOKBACK, len(F.MONTH_CHANNELS))).astype(np.float32)
     st = (rng.normal(size=(4, len(F.SCALARS))) * 0.05).astype(np.float32)
     sess = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
-    got = sess.run(None, {"x": xt, "s": st})
+    got = sess.run(None, {"x": xt, "m": mt, "s": st})
     model.eval()
     with torch.no_grad():
-        want = [w.numpy() for w in model(torch.from_numpy(xt), torch.from_numpy(st))[:3]]
-    for name, g, w in zip(("up_logit", "quantiles", "logvol"), got, want):
+        want = [w.numpy() for w in model(*(torch.from_numpy(a) for a in (xt, mt, st)))[:4]]
+    for name, g, w in zip(ONNX_OUTPUTS, got, want):
         if g.shape != w.shape or not np.allclose(g, w, atol=1e-4):
             raise RuntimeError(f"ONNX export does not match the PyTorch model ({name})")
 
 
-def write_report(meta: Dict, path: Path) -> None:
-    lines = [
-        "# K-line up/down model: test report", "",
-        f"Created {meta['created']}. {meta['data']['n_tickers']} tickers. "
-        f"Train through {meta['data']['train_end']}, validation through {meta['data']['val_end']}, "
-        f"test from then to {meta['data']['test_last_date']}.", "",
-        "| Horizon | Test windows | Brier model | Brier normal odds | Brier logistic | Log loss model | Log loss normal | ECE | AUC | Win share (months) | Gate |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
-    ]
-    for key, r in meta["evaluation"]["horizons"].items():
+def _gate_table(title: str, results: Dict[str, Dict]) -> list:
+    lines = [f"## {title}", "",
+             "| Horizon | Test windows | Brier model | Brier normal odds | Brier logistic | Log loss model | Log loss normal | ECE | AUC | Win share (months) | Gate |",
+             "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    for key, r in results.items():
         if not r.get("available"):
-            lines.append(f"| {key} | {r.get('n', 0)} | n/a | | | | | | | | not enough data |")
+            lines.append(f"| {key} | {r.get('n', 0)} | n/a | | | | | | | | {r.get('reason', 'not enough data')} |")
             continue
         m, n, lg, b = r["model"], r["normal_odds"], r["logistic_baseline"], r["bootstrap_vs_normal"]
         lines.append(
@@ -311,17 +347,40 @@ def write_report(meta: Dict, path: Path) -> None:
             f"{n['log_loss']:.5f} | {m['ece']:.4f} | {m['auc']:.3f} | {b['win_share']:.2f} | "
             f"{'PASS' if r['gate']['passed'] else 'fail'} |"
         )
-    lines += ["", "Gate: lower Brier and log loss than the normal odds, ECE <= "
-              f"{E.MAX_ECE}, and better in >= {B.MIN_BOOT_WIN:.1%} of block-bootstrap resamples (blocks of "
-              f"{B.BLOCK_MONTHS} months per horizon).", ""]
-    for key, r in meta["evaluation"]["horizons"].items():
+    return lines + [""]
+
+
+def _reliability(title: str, what: str, results: Dict[str, Dict]) -> list:
+    lines = []
+    for key, r in results.items():
         if not r.get("available"):
             continue
-        lines += [f"## {key}: when the model said X%, how often was the stock up?", "",
-                  "| Predicted | Cases | Avg predicted | Actually up |", "| --- | --- | --- | --- |"]
+        lines += [f"### {key} {title}: when the model said X%, how often did the stock {what}?", "",
+                  "| Predicted | Cases | Avg predicted | Actual |", "| --- | --- | --- | --- |"]
         for b in r["reliability"]:
             lines.append(f"| {b['from']:.0%}-{b['to']:.0%} | {b['count']:,} | {b['avg_pred']:.1%} | {b['actual_up']:.1%} |")
-        lines += ["", f"Likely-range (10th-90th percentile) coverage on test: {r['range_coverage_p10_p90']:.1%} (target 80%).", ""]
+        if "range_coverage_p10_p90" in r:
+            lines += ["", f"Likely-range (10th-90th percentile) coverage on test: {r['range_coverage_p10_p90']:.1%} (target 80%)."]
+        lines.append("")
+    return lines
+
+
+def write_report(meta: Dict, path: Path) -> None:
+    ev = meta["evaluation"]
+    lines = [
+        "# K-line model: test report", "",
+        f"Created {meta['created']}. Trained on {meta['data']['n_tickers']} tickers; tested on the "
+        f"{len(meta['data']['served'])} served ones. "
+        f"Train through {meta['data']['train_end']}, validation through {meta['data']['val_end']}, "
+        f"test from then to {meta['data']['test_last_date']}.", "",
+    ]
+    lines += _gate_table("Up vs down", ev["horizons"])
+    lines += _gate_table("Beats the S&P 500 (not shown on the site, plan decision 9)", ev["beat"])
+    lines += ["Gate: lower Brier and log loss than the normal odds, ECE <= "
+              f"{E.MAX_ECE}, and better in >= {B.MIN_BOOT_WIN:.1%} of block-bootstrap resamples (blocks of "
+              f"{B.BLOCK_MONTHS} months per horizon).", ""]
+    lines += _reliability("up vs down", "end higher", ev["horizons"])
+    lines += _reliability("beats the S&P 500", "beat the S&P 500", ev["beat"])
     v = meta["evaluation"]["volatility"]
     lines += [f"Volatility forecast: MAE {v['mae_model']:.3f} vs {v['mae_no_change']:.3f} for 'same as past year' and "
               f"{v['mae_typical']:.3f} for the typical ratio (corr {v['corr']:.2f}, win share "
@@ -359,10 +418,11 @@ def main(argv: Optional[list] = None) -> int:
     tickers = read_universe(args.universe)
     if args.limit:
         tickers = tickers[: args.limit]
-    pool = D.load_cached_pool(tickers, args.train_end, args.val_end)
+    served = set(read_served(args.universe))
+    pool = D.load_cached_pool(tickers, args.train_end, args.val_end, set(read_no_beat(args.universe)))
     dev = device()
     model = train(args, pool, dev)
-    ev = evaluate_all(model, pool, dev, args)
+    ev = evaluate_all(model, pool, dev, args, served)
 
     # Build every artifact in a staging folder and check it before replacing the served model, so a
     # failed export can never leave a new model.onnx next to the previous model's meta.json.
@@ -372,18 +432,22 @@ def main(argv: Optional[list] = None) -> int:
     stage.mkdir(parents=True)
     torch.save(model.state_dict(), stage / "model.pt")
     export_onnx(model, stage / "model.onnx")
-    te = pool.splits["test"]
+    te = served_rows(pool, pool.splits["test"], served)
     meta = {
         "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "feature_version": F.FEATURE_VERSION,
         "channels": F.CHANNELS,
         "scalars": F.SCALARS,
         "lookback": F.LOOKBACK,
+        "month_channels": F.MONTH_CHANNELS,
+        "month_lookback": F.MONTH_LOOKBACK,
+        "month_days": F.MONTH_DAYS,
         "horizons": F.HORIZONS,
         "quantiles": list(QUANTILES),
         "architecture": {"d_model": args.d_model, "layers": args.layers, "heads": args.heads},
         "data": {
             "n_tickers": len(pool.tickers), "tickers": pool.tickers,
+            "served": [t for t in pool.tickers if t in served],
             "train_end": args.train_end, "val_end": args.val_end,
             "test_last_date": str(pool.dates[te].max()) if len(te) else None,
             "windows": {k: int(len(v)) for k, v in pool.splits.items()},

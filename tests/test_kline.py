@@ -22,21 +22,78 @@ def market_and_vix(n: int):
 
 
 def test_features_are_causal():
-    n = 1500
+    n = 2500
     df = synthetic(n)
     m, vix = market_and_vix(n)
-    t = 1100
+    t = 2000
     a = F.build_features(df, m, vix)
     noisy = df.copy()
     noisy.iloc[t + 1:, :4] *= np.exp(np.random.default_rng(3).normal(0, 0.2, (n - t - 1, 1)))
     m2 = m.copy()
     m2.iloc[t + 1:, :4] *= 1.3
     b = F.build_features(noisy, m2, vix.where(vix.index <= df.index[t], 80.0))
-    xa, sa = F.window(a, t)
-    xb, sb = F.window(b, t)
+    xa, ma, sa = F.window(a, t)
+    xb, mb, sb = F.window(b, t)
     np.testing.assert_allclose(xa, xb)
+    np.testing.assert_allclose(ma, mb)
     np.testing.assert_allclose(sa, sb)
     assert a.valid[t] and b.valid[t]
+
+
+def test_monthly_block_covers_the_21_days_ending_at_e():
+    n = 2500
+    df = synthetic(n)
+    m, vix = market_and_vix(n)
+    f = F.build_features(df, m, vix)
+    e = 2000
+    c, hi = df["Close"].to_numpy(), df["High"].to_numpy()
+    lo = df["Low"].to_numpy()
+    scale = f.sigma[e] * np.sqrt(21)
+    block = slice(e - 20, e + 1)  # 21 trading days, the last one is e itself
+    want = [np.log(c[e] / c[e - 21]) / scale,
+            np.log(hi[block].max() / lo[block].min()) / scale,
+            np.log(c[e] / hi[block].max()) / scale]
+    np.testing.assert_allclose(f.months[e, :3], want, rtol=1e-5)
+    mc = m["Close"].to_numpy()
+    assert np.sign(f.months[e, 4]) == np.sign(np.log(mc[e] / mc[e - 21]))
+    # the window holds the blocks ending at t, t-21, ..., oldest first
+    np.testing.assert_array_equal(F.month_rows(e)[-3:], [e - 42, e - 21, e])
+    assert len(F.month_rows(e)) == F.MONTH_LOOKBACK
+
+
+def test_missing_spy_day_invalidates_windows_instead_of_filling():
+    n = 3500
+    df = synthetic(n)
+    m, vix = market_and_vix(n)
+    gap = 2000
+    f = F.build_features(df, m.drop(m.index[gap]), vix)
+    # a block's SPY return reads SPY's closes at the block's two ends: windows with a block ending on
+    # the missing day, or starting from it, are unusable; one that only passes over it is not
+    assert not f.valid[gap] and not f.valid[gap + 21] and not f.valid[gap + 21 * 30]
+    assert f.valid[gap + 5]
+    later = gap + 21 * F.MONTH_LOOKBACK + 21
+    assert f.valid[later]
+    assert f.valid[:F.MIN_HISTORY].sum() == 0
+
+
+def test_beat_label_needs_strictly_higher_return():
+    close = np.array([100.0, 110.0, 99.0, 120.0])
+    spy = np.array([200.0, 220.0, 200.0, 230.0])
+    ev = F.beat_events(close, spy, 1)
+    # +10% vs +10% is a tie (not beaten); -10% vs -9.1% loses; +21.2% vs +15% wins; last is unknown
+    np.testing.assert_array_equal(ev[:3], [0.0, 0.0, 1.0])
+    assert np.isnan(ev[3])
+
+
+def test_beat_normal_odds_uses_only_known_outcomes():
+    rng = np.random.default_rng(4)
+    close = 50 * np.exp(np.cumsum(rng.normal(0, 0.02, 600)))
+    spy = 100 * np.exp(np.cumsum(rng.normal(0, 0.01, 600)))
+    h, t = 21, 500
+    got = F.beat_odds_known_at(close, spy, h)[t]
+    starts = np.arange(0, t - h + 1)
+    want = np.mean(np.log(close[starts + h] / close[starts]) > np.log(spy[starts + h] / spy[starts]))
+    assert got == pytest.approx(want)
 
 
 def test_normal_odds_uses_only_known_outcomes():
@@ -58,12 +115,12 @@ def test_normal_odds_ignores_history_beyond_window():
 
 
 def test_splits_do_not_leak_labels():
-    n = 3500
+    n = 4500
     frames = {"AAA": synthetic(n, 1), "BBB": synthetic(n, 2)}
     m, vix = market_and_vix(n)
     dates = m.index
-    train_end, val_end = str(dates[1500].date()), str(dates[2500].date())
-    pool = D.build_pool(frames, m, vix, train_end, val_end)
+    train_end, val_end = str(dates[2500].date()), str(dates[3500].date())
+    pool = D.build_pool(frames, m, vix, train_end, val_end, no_beat={"BBB"})
     tr, va, te = (pool.splits[k] for k in ("train", "val", "test"))
     assert len(tr) and len(va) and len(te)
     t_end, v_end = np.datetime64(train_end), np.datetime64(val_end)
@@ -75,6 +132,11 @@ def test_splits_do_not_leak_labels():
     # windows never cross from one ticker into another
     w0 = tr - F.LOOKBACK + 1
     assert (pool.ticker_id[w0] == pool.ticker_id[tr]).all()
+    m0 = tr + F.month_rows(0)[0] - F.MONTH_DAYS + 1  # first day of the oldest monthly block
+    assert (pool.ticker_id[m0] == pool.ticker_id[tr]).all()
+    # a no-beat ticker has no "beats SPY" labels; the other keeps them
+    bbb = pool.ticker_id == pool.tickers.index("BBB")
+    assert np.isnan(pool.beat[bbb]).all() and np.isfinite(pool.beat[~bbb]).any()
 
 
 def test_untrained_model_predicts_normal_odds():
@@ -83,11 +145,13 @@ def test_untrained_model_predicts_normal_odds():
 
     model = KLineNet().eval()
     x = torch.randn(8, F.LOOKBACK, len(F.CHANNELS))
+    m = torch.randn(8, F.MONTH_LOOKBACK, len(F.MONTH_CHANNELS))
     s = torch.zeros(8, len(F.SCALARS))
-    s[:, 1:] = torch.tensor([0.05, 0.10, 0.15])  # normal odds 55%, 60%, 65%
+    s[:, 1:] = torch.tensor([0.05, 0.10, -0.05, -0.10])  # up 55%, 60%; beats SPY 45%, 40%
     with torch.no_grad():
-        up_logit, q, _, _ = model(x, s)
-    np.testing.assert_allclose(torch.sigmoid(up_logit).numpy(), np.tile([0.55, 0.60, 0.65], (8, 1)), atol=1e-6)
+        up_logit, beat_logit, q, _, _ = model(x, m, s)
+    np.testing.assert_allclose(torch.sigmoid(up_logit).numpy(), np.tile([0.55, 0.60], (8, 1)), atol=1e-6)
+    np.testing.assert_allclose(torch.sigmoid(beat_logit).numpy(), np.tile([0.45, 0.40], (8, 1)), atol=1e-6)
     assert (q[..., 0] <= q[..., 1]).all() and (q[..., 1] <= q[..., 2]).all()
 
 
@@ -132,37 +196,56 @@ def test_export_and_serve_roundtrip(tmp_path, monkeypatch):
           "reliability": [], "range_coverage_p10_p90": 0.8,
           "model": {"n": 10, "brier": 0.2, "ece": 0.01, "accuracy": 0.6},
           "normal_odds": {"brier": 0.21, "accuracy": 0.55}, "bootstrap_vs_normal": {"win_share": 0.95}}
+    failed = {**hz, "gate": {"passed": False, "checks": {}}}
+    untested = {"available": False, "reason": "too few test outcomes", "n": 3}
     meta = {
-        "feature_version": F.FEATURE_VERSION, "channels": F.CHANNELS,
-        "data": {"n_tickers": 2, "tickers": ["AAA", "BBB"], "train_end": "x", "val_end": "y", "test_last_date": "z"},
+        "feature_version": F.FEATURE_VERSION, "channels": F.CHANNELS, "scalars": F.SCALARS,
+        "month_channels": F.MONTH_CHANNELS, "month_lookback": F.MONTH_LOOKBACK,
+        # BBB is trained on but training-only, so it is not served
+        "data": {"n_tickers": 2, "tickers": ["AAA", "BBB"], "served": ["AAA"],
+                 "train_end": "x", "val_end": "y", "test_last_date": "z"},
         "evaluation": {
-            # 1w passed, 1m failed the gate, 3m was never tested
-            "horizons": {"1w": hz, "1m": {**hz, "gate": {"passed": False, "checks": {}}},
-                         "3m": {"available": False, "reason": "too few test outcomes", "n": 3}},
-            "calibration": {k: {"adjustment_scale": 1.0, "range_scale": 1.0} for k in F.HORIZONS},
+            # 1m passed, 3m was never tested
+            "horizons": {"1m": hz, "3m": untested},
+            "beat": {"1m": hz, "3m": hz},
+            "calibration": {k: {"adjustment_scale": 1.0, "beat_adjustment_scale": 1.0, "range_scale": 1.0}
+                            for k in F.HORIZONS},
             "volatility": {"mae_model": 0.2, "mae_no_change": 0.3},
         },
     }
     (tmp_path / "meta.json").write_text(json.dumps(meta))
     fc = inference.Forecaster(tmp_path)
-    n = 1500
+    n = 2500
     m, vix = market_and_vix(n)
     out = fc.forecast(synthetic(n), m, vix)
     assert out["status"] == "ok"
     hs = out["horizons"]
-    assert hs["1w"]["passed"] and hs["1w"]["prob_up"] + hs["1w"]["prob_down"] == pytest.approx(1.0)
+    assert set(hs) == {"1m", "3m"}
+    assert hs["1m"]["passed"] and hs["1m"]["prob_up"] + hs["1m"]["prob_down"] == pytest.approx(1.0)
     # untrained adjustment -> exactly the normal odds
-    assert hs["1w"]["prob_up"] == pytest.approx(hs["1w"]["normal_odds"], abs=1e-4)
-    # a failed or untested horizon never publishes the model's own odds, range or test summary
-    assert not hs["1m"]["passed"] and hs["1m"]["prob_up"] is None and hs["1m"]["prob_down"] is None
+    assert hs["1m"]["prob_up"] == pytest.approx(hs["1m"]["normal_odds"], abs=1e-4)
+    # an untested horizon never publishes the model's own odds, range or test summary
     assert not hs["3m"]["tested"] and not hs["3m"]["passed"] and hs["3m"]["prob_up"] is None
     assert not hs["3m"]["range_passed"] and hs["3m"]["test"] is None
     for h in hs.values():
         assert h["range"]["p10"] <= h["range"]["p50"] <= h["range"]["p90"]
-    assert fc.forecast(synthetic(200), m, vix)["status"] == "insufficient_history"
-    # only stocks the model was trained and tested on get model odds
-    assert fc.covers("aaa") and fc.covers("BBB") and not fc.covers("TQQQ")
+    # "beats the S&P 500" passed its gate here but is not served (plan decision 9)
+    assert "beat" not in json.dumps(out)
+    assert fc.forecast(synthetic(F.MIN_HISTORY - 50), m, vix)["status"] == "insufficient_history"
+    # only served tickers the model was trained and tested on get model odds
+    assert fc.covers("aaa") and not fc.covers("BBB") and not fc.covers("TQQQ")
     assert fc.not_covered()["status"] == "not_covered"
+
+    # SPY cached a day behind the stock: forecast as of the last day both have, never "not enough history"
+    stock = synthetic(n)
+    lag = fc.forecast(stock, m.iloc[:-1], vix)
+    assert lag["status"] == "ok" and lag["as_of"] == str(stock.index[-2].date())
+
+    # a horizon that failed its gate publishes no model odds either
+    meta["evaluation"]["horizons"]["1m"] = failed
+    (tmp_path / "meta.json").write_text(json.dumps(meta))
+    h1 = inference.Forecaster(tmp_path).forecast(synthetic(n), m, vix)["horizons"]["1m"]
+    assert not h1["passed"] and h1["prob_up"] is None and h1["prob_down"] is None
 
 
 def test_block_bootstrap_resists_autocorrelated_noise():
@@ -196,3 +279,28 @@ def test_repeating_the_normal_odds_never_wins_resamples():
     # a real, consistent improvement still wins
     p_better = p_base + 0.05 * (y - p_base)
     assert B.month_block_bootstrap(p_better, p_base, y, dates, block_months=3)["win_share"] == 1.0
+
+
+def test_gates_use_served_tickers_and_skip_no_beat_labels():
+    pytest.importorskip("torch")
+    import argparse
+
+    from kline_model import train as T
+    from kline_model.model import KLineNet
+
+    n = 4500
+    frames = {"AAA": synthetic(n, 1), "BBB": synthetic(n, 2), "CCC": synthetic(n, 3)}
+    m, vix = market_and_vix(n)
+    pool = D.build_pool(frames, m, vix, str(m.index[2500].date()), str(m.index[3500].date()), no_beat={"BBB"})
+    args = argparse.Namespace(seed=0, baseline_samples=2000)
+    cpu = T.torch.device("cpu")
+    ev = T.evaluate_all(KLineNet().eval(), pool, cpu, args, served={"AAA", "BBB"})
+    te = pool.splits["test"]
+    served_te = te[pool.ticker_id[te] != pool.tickers.index("CCC")]
+    aaa_te = te[pool.ticker_id[te] == pool.tickers.index("AAA")]
+    for j, key in enumerate(F.HORIZONS):
+        # CCC is trained on but not served, so it is not in any gate; BBB has no beat labels
+        assert ev["horizons"][key]["model"]["n"] == int(np.isfinite(pool.up[served_te, j]).sum())
+        assert ev["beat"][key]["model"]["n"] == int(np.isfinite(pool.beat[aaa_te, j]).sum())
+        # an untrained network is exactly the normal odds, so it never "wins" a resample
+        assert ev["beat"][key]["bootstrap_vs_normal"]["win_share"] == 0.0

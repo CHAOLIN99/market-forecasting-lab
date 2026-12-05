@@ -161,6 +161,10 @@ Empty until the section 5 tests run.
   The honesty gate is computed on served tickers only, so its verdict matches what the site shows.
 - `kline_model/model.py`: a second encoder for the monthly view.
 - A screening script for section 5, run on the login node or locally (cheap, no GPU).
+- Epoch choice: one network serves both outcomes, so validation picks one epoch by the mean log loss
+  over both outcomes and both horizons (epoch 0 = the normal odds still wins ties). Each head's
+  calibration slope `a` is then fitted on validation separately, so a head the chosen epoch didn't
+  improve is pulled back toward its normal odds (proposed 2026-12-05; needs the owner's approval).
 - Speed changes already approved: data kept on the GPU with BF16, a small-sample sweep before the
   full run, and Muon as an optimizer option compared on validation only.
 - No model is deployed today (the site reports `not_deployed`); that stays so until a v3 run is produced and checked.

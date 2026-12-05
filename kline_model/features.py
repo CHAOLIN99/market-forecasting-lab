@@ -20,9 +20,22 @@ Per-day channels (one row per trading day), all scale-free so one model works fo
 
 sigma is the stock's daily return standard deviation over the 252 days *before* that day.
 
+Monthly-block channels (one row per trading day e, describing the 21 trading days ending at e; the
+model reads the 60 blocks ending at t, t-21, ..., t-21*59, so about 5 years):
+    m_ret    log(close[e] / close[e-21]) / (sigma_e * sqrt(21))
+    m_range  log(max high / min low over the block) / (sigma_e * sqrt(21))
+    m_close  log(close[e] / max high over the block) / (sigma_e * sqrt(21))   (<= 0)
+    m_volume log(mean volume over the block / median daily volume of the 252 days before the block)
+    m_market log(spy[e] / spy[e-21]) / (SPY sigma_e * sqrt(21))
+Blocks end at day t rather than at calendar month ends, so no block is ever half finished and
+training and serving cut them identically. SPY is matched by date without filling: if SPY has no
+close on a block's first-reference day (e-21) or last day (e), the window is unusable instead of
+borrowing another day's price.
+
 Scalars at bar t:
-    log annualized sigma, and the stock's "normal odds" of being up after each horizon over the
-    last ~10 years, using only outcomes already known at t.
+    log annualized sigma; the stock's "normal odds" of being up after each horizon; and its normal
+    odds of beating SPY over each horizon. Both rates use the last ~10 years of outcomes already
+    known at t.
 """
 
 from __future__ import annotations
@@ -34,13 +47,17 @@ from typing import Dict, Optional
 import numpy as np
 import pandas as pd
 
-FEATURE_VERSION = 2
+FEATURE_VERSION = 3
 CHANNELS = ["r", "gap", "upper", "lower", "body", "volume", "market", "vix", "trend50", "trend200"]
-SCALARS = ["log_sigma", "normal_1w", "normal_1m", "normal_3m"]
-HORIZONS: Dict[str, int] = {"1w": 5, "1m": 21, "3m": 63}
-LOOKBACK = 60          # candles the model reads
+MONTH_CHANNELS = ["m_ret", "m_range", "m_close", "m_volume", "m_market"]
+HORIZONS: Dict[str, int] = {"1m": 21, "3m": 63}
+SCALARS = (["log_sigma"] + [f"normal_{k}" for k in HORIZONS] + [f"beat_normal_{k}" for k in HORIZONS])
+LOOKBACK = 60          # daily candles the model reads
+MONTH_DAYS = 21        # trading days per monthly block
+MONTH_LOOKBACK = 60    # monthly blocks the model reads (~5 years)
 SIGMA_DAYS = 252
-WARMUP = 300           # bars of history needed before the first usable sample
+WARMUP = 300           # bars of history needed before the first usable daily window
+MIN_HISTORY = MONTH_DAYS * (MONTH_LOOKBACK - 1) + WARMUP  # ~6 years before the first usable sample
 MIN_BASE_SAMPLES = 120 # outcomes needed before the normal odds are trusted
 BASE_WINDOW = 2520     # normal odds use the last ~10 years of outcomes
 VOL_DAYS = 21          # horizon of the volatility target
@@ -54,8 +71,10 @@ class StockFeatures:
     channels: np.ndarray            # (n, len(CHANNELS)) float32
     scalars: np.ndarray             # (n, len(SCALARS)) float32
     sigma: np.ndarray               # (n,) daily sigma used for scaling
-    valid: np.ndarray               # (n,) bool: a LOOKBACK window ending here is usable
+    months: np.ndarray              # (n, len(MONTH_CHANNELS)) float32, block ending at each day
+    valid: np.ndarray               # (n,) bool: daily and monthly windows ending here are usable
     close: np.ndarray               # (n,)
+    market_close: np.ndarray        # (n,) SPY close on the same dates, NaN where SPY has none
 
 
 def _rolling_sigma(logret: pd.Series) -> pd.Series:
@@ -63,15 +82,19 @@ def _rolling_sigma(logret: pd.Series) -> pd.Series:
     return logret.rolling(SIGMA_DAYS, min_periods=SIGMA_DAYS // 2).std().shift(1)
 
 
-def normal_odds_known_at(close: np.ndarray, h: int) -> np.ndarray:
-    """Share of past h-day periods that ended higher, counting only periods finished by bar t."""
-    n = len(close)
-    up = np.zeros(n)
-    up[: n - h] = (close[h:] > close[: n - h]).astype(float)
+def known_rate(event: np.ndarray, h: int) -> np.ndarray:
+    """
+    event[s] is the outcome (1/0, NaN if unknown) of the h-day period starting at bar s. Returns, for
+    each bar t, the share of events among periods finished by t, over the last BASE_WINDOW of them.
+    """
+    n = len(event)
     known = np.zeros(n)
-    known[: n - h] = 1.0
+    hit = np.zeros(n)
+    ok = np.isfinite(event[: n - h])
+    known[: n - h] = ok
+    hit[: n - h] = np.where(ok, event[: n - h], 0.0)
     # outcome of period starting at s is known at bar s + h
-    up_known = np.concatenate([np.zeros(h), up[: n - h]])
+    up_known = np.concatenate([np.zeros(h), hit[: n - h]])
     cnt_known = np.concatenate([np.zeros(h), known[: n - h]])
     # rolling window (not expanding) so the value doesn't depend on how far back the data source goes
     cum_up = np.cumsum(up_known)
@@ -84,10 +107,71 @@ def normal_odds_known_at(close: np.ndarray, h: int) -> np.ndarray:
     return out
 
 
+def up_events(close: np.ndarray, h: int) -> np.ndarray:
+    """1 if close[s+h] > close[s], NaN for the last h bars."""
+    n = len(close)
+    ev = np.full(n, np.nan)
+    ev[: n - h] = (close[h:] > close[: n - h]).astype(float)
+    return ev
+
+
+def beat_events(close: np.ndarray, market_close: np.ndarray, h: int) -> np.ndarray:
+    """1 if the stock's h-day log return is strictly above SPY's (a tie did not beat), NaN if unknown."""
+    n = len(close)
+    ev = np.full(n, np.nan)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        lr = np.log(close[h:] / close[: n - h])
+        lm = np.log(market_close[h:] / market_close[: n - h])
+    ok = np.isfinite(lr) & np.isfinite(lm)
+    ev[: n - h] = np.where(ok, (lr > lm).astype(float), np.nan)
+    return ev
+
+
+def normal_odds_known_at(close: np.ndarray, h: int) -> np.ndarray:
+    """Share of past h-day periods that ended higher, counting only periods finished by bar t."""
+    return known_rate(up_events(close, h), h)
+
+
+def beat_odds_known_at(close: np.ndarray, market_close: np.ndarray, h: int) -> np.ndarray:
+    """Share of past h-day periods in which the stock beat SPY, counting only periods finished by bar t."""
+    return known_rate(beat_events(close, market_close, h), h)
+
+
+def _monthly(o_h: np.ndarray, o_l: np.ndarray, c: np.ndarray, v: np.ndarray, s: np.ndarray,
+             mc: np.ndarray, ms: np.ndarray) -> np.ndarray:
+    """(n, len(MONTH_CHANNELS)) block features; NaN where a block can't be computed."""
+    d = MONTH_DAYS
+    n = len(c)
+    scale = s * math.sqrt(d)
+    hi = pd.Series(o_h).rolling(d).max().to_numpy()
+    lo = pd.Series(o_l).rolling(d).min().to_numpy()
+    prev_c = np.concatenate([np.full(d, np.nan), c[: n - d]])
+    prev_m = np.concatenate([np.full(d, np.nan), mc[: n - d]])
+    vol_mean = pd.Series(v).rolling(d).mean().to_numpy()
+    # median daily volume over the 252 days before the block starts (block start = e - d + 1)
+    vol_med = pd.Series(v).rolling(SIGMA_DAYS, min_periods=SIGMA_DAYS // 2).median().shift(d).to_numpy()
+    with np.errstate(divide="ignore", invalid="ignore"):
+        m_ret = np.log(c / prev_c) / scale
+        m_range = np.log(hi / lo) / scale
+        m_close = np.log(c / hi) / scale
+        # same convention as the daily volume channel: 0 when volume is missing or zero
+        m_vol = np.where((vol_mean > 0) & (vol_med > 0), np.log(vol_mean / vol_med), 0.0)
+        m_mkt = np.log(mc / prev_m) / (ms * math.sqrt(d))
+    out = np.stack([m_ret, m_range, m_close, m_vol, m_mkt], axis=1)
+    out[~np.isfinite(out)] = np.nan
+    return np.clip(out, -CLIP, CLIP)
+
+
+def month_rows(t: int) -> np.ndarray:
+    """Rows of the MONTH_LOOKBACK blocks ending at t, oldest first."""
+    return t - MONTH_DAYS * np.arange(MONTH_LOOKBACK - 1, -1, -1)
+
+
 def build_features(df: pd.DataFrame, market: Optional[pd.DataFrame], vix: Optional[pd.Series]) -> StockFeatures:
     """
     df:     OHLCV for one stock (adjusted), DatetimeIndex ascending.
-    market: OHLCV for SPY (or None -> market channel is 0).
+    market: OHLCV for SPY. None leaves no usable window: the monthly market channel and the
+            "beats SPY" normal odds need it.
     vix:    daily VIX level series (or None -> vix channel is 0).
     """
     df = df.sort_index()
@@ -120,8 +204,12 @@ def build_features(df: pd.DataFrame, market: Optional[pd.DataFrame], vix: Option
         mr = np.log(mc).diff()
         ms = _rolling_sigma(np.log(market["Close"]).diff()).reindex(idx).ffill()
         ch_mkt = (mr / ms).to_numpy()
+        mkt_close = market["Close"].reindex(idx).to_numpy(float)
+        mkt_sigma = _rolling_sigma(np.log(market["Close"]).diff()).reindex(idx).to_numpy(float)
     else:
         ch_mkt = np.zeros(len(idx))
+        mkt_close = np.full(len(idx), np.nan)
+        mkt_sigma = np.full(len(idx), np.nan)
     if vix is not None and len(vix):
         vv = vix.reindex(idx.union(vix.index)).sort_index().ffill().reindex(idx).shift(1)
         ch_vix = np.log(vv.to_numpy() / 20.0)
@@ -131,27 +219,44 @@ def build_features(df: pd.DataFrame, market: Optional[pd.DataFrame], vix: Option
     channels = np.stack([ch_r, ch_gap, ch_up, ch_lo, ch_body, ch_vol, ch_mkt, ch_vix, ch_t50, ch_t200], axis=1)
     channels = np.clip(np.nan_to_num(channels, nan=0.0, posinf=CLIP, neginf=-CLIP), -CLIP, CLIP)
 
+    months = _monthly(h, l, c, v, s, mkt_close, mkt_sigma)
+    month_ok = np.isfinite(months).all(axis=1)
+
     scal = [np.log(s * math.sqrt(TRADING_DAYS))]
     for hz in HORIZONS.values():
         scal.append(normal_odds_known_at(c, hz) - 0.5)
+    for hz in HORIZONS.values():
+        scal.append(beat_odds_known_at(c, mkt_close, hz) - 0.5)
     scalars = np.stack(scal, axis=1)
     scal_ok = np.isfinite(scalars).all(axis=1)
 
-    pos = np.arange(len(idx))
-    valid = (pos >= max(WARMUP, LOOKBACK)) & scal_ok & np.isfinite(sigma)
+    n = len(idx)
+    pos = np.arange(n)
+    months_window_ok = np.zeros(n, dtype=bool)
+    first = MONTH_DAYS * (MONTH_LOOKBACK - 1)
+    if n > first:
+        # every one of the 60 blocks ending at t, t-21, ... must be computable
+        ok = np.ones(n - first, dtype=bool)
+        for k in range(MONTH_LOOKBACK):
+            ok &= month_ok[first - MONTH_DAYS * k: n - MONTH_DAYS * k]
+        months_window_ok[first:] = ok
+    valid = (pos >= MIN_HISTORY) & scal_ok & np.isfinite(sigma) & months_window_ok
     return StockFeatures(
         dates=idx,
         channels=channels.astype(np.float32),
         scalars=np.nan_to_num(scalars).astype(np.float32),
         sigma=np.nan_to_num(sigma, nan=0.0),
+        months=np.nan_to_num(months).astype(np.float32),
         valid=valid,
         close=c,
+        market_close=mkt_close,
     )
 
 
 @dataclass
 class StockLabels:
     up: np.ndarray        # (n, H) 1.0 / 0.0, NaN when the outcome is not known yet
+    beat: np.ndarray      # (n, H) 1.0 if the stock's log return beat SPY's, NaN when unknown
     ret_z: np.ndarray     # (n, H) log return over the horizon / (sigma * sqrt(h)), NaN when unknown
     logvol: np.ndarray    # (n,) log(realized vol over the next 21 days / sigma), NaN when unknown
 
@@ -160,20 +265,22 @@ def build_labels(f: StockFeatures) -> StockLabels:
     c = f.close
     n = len(c)
     up = np.full((n, len(HORIZONS)), np.nan, dtype=np.float32)
+    beat = np.full((n, len(HORIZONS)), np.nan, dtype=np.float32)
     ret_z = np.full((n, len(HORIZONS)), np.nan, dtype=np.float32)
     with np.errstate(divide="ignore", invalid="ignore"):
         for j, hz in enumerate(HORIZONS.values()):
             lr = np.log(c[hz:] / c[: n - hz])
             up[: n - hz, j] = (lr > 0).astype(np.float32)
+            beat[:, j] = beat_events(c, f.market_close, hz)
             ret_z[: n - hz, j] = lr / (f.sigma[: n - hz] * math.sqrt(hz))
         r = np.diff(np.log(c), prepend=np.nan)
         fut = pd.Series(r).rolling(VOL_DAYS).std().shift(-VOL_DAYS).to_numpy()
         logvol = np.log(fut / f.sigma).astype(np.float32)
     ret_z[~np.isfinite(ret_z)] = np.nan
     logvol[~np.isfinite(logvol)] = np.nan
-    return StockLabels(up=up, ret_z=ret_z, logvol=logvol)
+    return StockLabels(up=up, beat=beat, ret_z=ret_z, logvol=logvol)
 
 
-def window(f: StockFeatures, t: int) -> tuple[np.ndarray, np.ndarray]:
-    """Model input for bar t: (LOOKBACK, C) channels and (S,) scalars."""
-    return f.channels[t - LOOKBACK + 1: t + 1], f.scalars[t]
+def window(f: StockFeatures, t: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Model input for bar t: (LOOKBACK, C) daily channels, (MONTH_LOOKBACK, M) monthly blocks, (S,) scalars."""
+    return f.channels[t - LOOKBACK + 1: t + 1], f.months[month_rows(t)], f.scalars[t]
