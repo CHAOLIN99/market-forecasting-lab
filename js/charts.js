@@ -11,17 +11,21 @@ const MODEL_DASHES = Object.freeze({
 
 const chartInstances = new Map();
 const chartCleanups = new Map();
+// Per-chart colour refresh for theme changes, for colours the generic refresh in app.js
+// can't infer (per-bar tiers, accent fills, regime shading). Called with the chart (or null).
+const chartThemers = new Map();
 
 const destroyChart = (key) => {
   chartInstances.get(key)?.destroy();
   chartInstances.delete(key);
   chartCleanups.get(key)?.();
   chartCleanups.delete(key);
+  chartThemers.delete(key);
 };
 
 const destroyChartsMatching = (predicate) => {
   // Include cleanup-only keys (e.g. the SVG regime timeline has no Chart instance).
-  const keys = new Set([...chartInstances.keys(), ...chartCleanups.keys()]);
+  const keys = new Set([...chartInstances.keys(), ...chartCleanups.keys(), ...chartThemers.keys()]);
   for (const key of keys) if (predicate(key)) destroyChart(key);
 };
 
@@ -220,7 +224,16 @@ const renderPriceChart = ({ key = "price", canvas, tickerData, modelSet, regimeO
   }
 
   addZoomReset(opts, resetButton, key);
-  return upsertChart(key, canvas, { type: "line", data: { labels, datasets }, options: opts });
+  const chart = upsertChart(key, canvas, { type: "line", data: { labels, datasets }, options: opts });
+  chartThemers.set(key, (c) => {
+    if (!regimeOverlay || !c) return;
+    c.options.plugins.annotation.annotations = buildRegimeAnnotations({
+      regime: tickerData.regime,
+      regimeNames: tickerData.regime_names,
+      labels,
+    });
+  });
+  return chart;
 };
 
 const renderRmseChart = ({ canvas, rows, resetButton } = {}) => {
@@ -228,21 +241,30 @@ const renderRmseChart = ({ canvas, rows, resetButton } = {}) => {
   const sorted = (rows || []).slice().sort((a, b) => a.rmse - b.rmse);
   const labels = sorted.map((r) => r.label);
   const data = sorted.map((r) => r.rmse);
-  const colors = sorted.map((r) => r.color);
+  const colors = () => sorted.map((r) => tierColor(r.tier));
 
   const opts = baseChartOptions(labels.length);
   opts.scales.y.title = { display: true, text: "RMSE/mean (test)", color: getCssVar("--color-text-muted") };
   opts.plugins.legend.display = false;
   addZoomReset(opts, resetButton, "rmse");
 
-  return upsertChart("rmse", canvas, {
+  const initial = colors();
+  const chart = upsertChart("rmse", canvas, {
     type: "bar",
     data: {
       labels,
-      datasets: [{ label: "RMSE/mean (test)", data, backgroundColor: colors, borderColor: colors, borderWidth: 1 }],
+      datasets: [{ label: "RMSE/mean (test)", data, backgroundColor: initial, borderColor: initial, borderWidth: 1 }],
     },
     options: opts,
   });
+  chartThemers.set("rmse", (c) => {
+    const ds = c?.data.datasets[0];
+    if (!ds) return;
+    const now = colors();
+    ds.backgroundColor = now;
+    ds.borderColor = now;
+  });
+  return chart;
 };
 
 const renderEquityChart = ({ canvas, tickerData, modelSet } = {}) => {
@@ -313,11 +335,19 @@ const renderFeatureImportance = ({ canvas, tickerData, modelPreference } = {}) =
   };
 
   const accent = getCssVar("--color-accent");
-  return upsertChart("fi", canvas, {
+  const chart = upsertChart("fi", canvas, {
     type: "bar",
     data: { labels, datasets: [{ label: "Importance", data, backgroundColor: `${accent}bf`, borderColor: accent }] },
     options: opts,
   });
+  chartThemers.set("fi", (c) => {
+    const ds = c?.data.datasets[0];
+    if (!ds) return;
+    const a = getCssVar("--color-accent");
+    ds.backgroundColor = `${a}bf`;
+    ds.borderColor = a;
+  });
+  return chart;
 };
 
 const renderRegimeTimeline = ({ host, dates, regime, regimeNames } = {}) => {
@@ -381,4 +411,5 @@ const renderRegimeTimeline = ({ host, dates, regime, regimeNames } = {}) => {
   ro.observe(host);
   draw();
   chartCleanups.set("regimeTimeline", () => ro.disconnect());
+  chartThemers.set("regimeTimeline", draw);
 };
