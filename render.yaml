@@ -1,0 +1,21 @@
+# Render blueprint for the Candle Compass API (api/). The frontend is on GitHub Pages
+# (.github/workflows/pages.yml). Values marked sync: false are entered in the Render dashboard.
+services:
+  - type: web
+    name: candle-compass-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r api/requirements.txt
+    startCommand: uvicorn api.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: PRICE_PROVIDER
+        value: tiingo
+      - key: TIINGO_API_KEY
+        sync: false
+      - key: ALLOWED_ORIGINS   # the Pages origin, e.g. https://<user>.github.io
+        sync: false
+      - key: TRUST_PROXY
+        value: "1"

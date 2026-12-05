@@ -71,7 +71,7 @@ export default function App() {
       <a className="skip" href="#main">Skip to content</a>
       <header className="topbar">
         <a className="brand" href="#/">
-          <img src="/favicon.svg" alt="" width={26} height={26} />
+          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width={26} height={26} />
           <span>Candle Compass</span>
         </a>
         <SearchBox onPick={(s) => go(`/stock/${s}`)} />

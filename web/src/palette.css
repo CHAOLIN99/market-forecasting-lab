@@ -1,0 +1,47 @@
+/*
+ * Candle Compass colour palette. Every colour on the site comes from here;
+ * styles.css maps these onto its role variables (--bg, --up, --accent, ...).
+ *
+ * Base palette:
+ *   sage   #5D866C  rgb(93, 134, 108)
+ *   sand   #C2A68C  rgb(194, 166, 140)
+ *   linen  #E6D8C3  rgb(230, 216, 195)
+ *   ivory  #F5F5F0  rgb(245, 245, 240)
+ *
+ * Derived shades exist only where the base colours can't do the job:
+ * - sage-deep: sage is 4.1:1 on white, below the 4.5:1 needed for small text.
+ * - terracotta: the palette has no red, and "down" must never be confused with "up".
+ * - ink/night shades: text and the dark theme need colours far darker than the palette.
+ * Keep all values 6-digit hex: the chart reads some of them and appends alpha.
+ */
+:root {
+  --palette-sage: #5D866C;
+  --palette-sand: #C2A68C;
+  --palette-linen: #E6D8C3;
+  --palette-ivory: #F5F5F0;
+
+  --palette-sage-deep: #4A6B56;
+  --palette-sage-darkest: #2E4A39;
+  --palette-sage-light: #8DB39A;
+  --palette-sage-tint: #E8EFEA;
+  --palette-sage-mist: #CFE0D5;
+  --palette-sand-deep: #8C6A4F;
+  --palette-sand-darkest: #3D2E1F;
+  --palette-linen-light: #EFE9DE;
+  --palette-linen-deep: #5A4630;
+  --palette-terracotta: #A84F3A;
+  --palette-terracotta-light: #E08F78;
+  --palette-terracotta-tint: #E9C3B7;
+  --palette-terracotta-darkest: #6B2A1C;
+
+  --palette-ink: #1F2A23;
+  --palette-ink-2: #46524A;
+  --palette-ink-muted: #5F6660;
+  --palette-white: #FFFFFF;
+
+  --palette-night: #171C19;
+  --palette-night-surface: #1F2622;
+  --palette-night-surface-2: #29312C;
+  --palette-night-border: #36403A;
+  --palette-night-muted: #A9A296;
+}

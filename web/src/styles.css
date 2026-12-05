@@ -1,57 +1,83 @@
-/* Colors used by the chart are read from these variables; keep --up/--down as 6-digit hex. */
+@import './palette.css';
+
+/* Role colours, all taken from palette.css. The chart reads several of these; keep them resolving to 6-digit hex. */
 :root {
-  --bg: #f6f7f9;
-  --surface: #ffffff;
-  --surface-2: #eef0f4;
-  --border: #e2e5eb;
-  --grid: #eef0f4;
-  --text: #121826;
-  --text-2: #4a5263;
-  --muted: #6b7385;
-  --accent: #4f46e5;
-  --accent-soft: #eef0ff;
-  --up: #16a34a;
-  --down: #dc2626;
-  --warn-bg: #fff7e6;
-  --warn-border: #f5c46b;
-  --ok-bg: #ecfdf3;
-  --ok-border: #86d9a6;
-  --c-sma20: #a855f7;
-  --c-sma50: #f59e0b;
-  --c-sma200: #3b82f6;
-  --c-band: #94a3b8;
-  --normal: #94a3b8;
-  --sim: #4f46e5;
-  --warm: #f97316;
-  --cool: #3b82f6;
+  --bg: var(--palette-ivory);
+  --surface: var(--palette-white);
+  --surface-2: var(--palette-linen-light);
+  --border: var(--palette-linen);
+  --grid: var(--palette-linen-light);
+  --text: var(--palette-ink);
+  --text-2: var(--palette-ink-2);
+  --muted: var(--palette-ink-muted);
+  --accent: var(--palette-sage-deep);
+  --accent-soft: var(--palette-sage-tint);
+  --on-accent: var(--palette-white);
+  --up: var(--palette-sage);
+  --up-text: var(--palette-sage-deep);
+  --down: var(--palette-terracotta);
+  --down-text: var(--palette-terracotta);
+  --warn-bg: var(--palette-linen-light);
+  --warn-border: var(--palette-sand);
+  --ok-bg: var(--palette-sage-tint);
+  --ok-border: var(--palette-sage-light);
+  --c-sma20: var(--palette-sand);
+  --c-sma50: var(--palette-sand-deep);
+  --c-sma200: var(--palette-sage);
+  --c-band: var(--palette-sage-light);
+  --normal: var(--palette-sand);
+  --sim: var(--palette-sage);
+  --warm: var(--palette-terracotta);
+  --cool: var(--palette-sage);
+  --risk-0-bg: var(--palette-sage-mist);
+  --risk-0-text: var(--palette-sage-darkest);
+  --risk-1-bg: var(--palette-linen);
+  --risk-1-text: var(--palette-linen-deep);
+  --risk-2-bg: var(--palette-sand);
+  --risk-2-text: var(--palette-sand-darkest);
+  --risk-3-bg: var(--palette-terracotta-tint);
+  --risk-3-text: var(--palette-terracotta-darkest);
   --radius: 14px;
-  --shadow: 0 1px 2px rgb(16 24 40 / 0.05), 0 1px 3px rgb(16 24 40 / 0.06);
+  --shadow: 0 1px 2px rgb(31 42 35 / 0.05), 0 1px 3px rgb(31 42 35 / 0.06);
   color-scheme: light;
 }
 
 :root[data-theme='dark'] {
-  --bg: #0b0f17;
-  --surface: #121826;
-  --surface-2: #1b2232;
-  --border: #252e40;
-  --grid: #1b2232;
-  --text: #e7eaf0;
-  --text-2: #b4bccb;
-  --muted: #8b94a7;
-  --accent: #818cf8;
-  --accent-soft: #1e2140;
-  --up: #22c55e;
-  --down: #f87171;
-  --warn-bg: #2a2110;
-  --warn-border: #7a5a1c;
-  --ok-bg: #0f2a1a;
-  --ok-border: #1f6b3d;
-  --c-sma20: #c084fc;
-  --c-sma50: #fbbf24;
-  --c-sma200: #60a5fa;
-  --c-band: #64748b;
-  --normal: #64748b;
-  --sim: #818cf8;
+  --bg: var(--palette-night);
+  --surface: var(--palette-night-surface);
+  --surface-2: var(--palette-night-surface-2);
+  --border: var(--palette-night-border);
+  --grid: var(--palette-night-surface-2);
+  --text: var(--palette-ivory);
+  --text-2: var(--palette-linen);
+  --muted: var(--palette-night-muted);
+  --accent: var(--palette-sage-light);
+  --accent-soft: var(--palette-night-surface-2);
+  --on-accent: var(--palette-night-surface);
+  --up: var(--palette-sage-light);
+  --up-text: var(--palette-sage-light);
+  --down: var(--palette-terracotta-light);
+  --down-text: var(--palette-terracotta-light);
+  --warn-bg: var(--palette-night-surface-2);
+  --warn-border: var(--palette-sand-deep);
+  --ok-bg: var(--palette-night-surface-2);
+  --ok-border: var(--palette-sage);
+  --c-sma20: var(--palette-linen);
+  --c-sma50: var(--palette-sand);
+  --c-sma200: var(--palette-sage-light);
+  --c-band: var(--palette-sage);
+  --normal: var(--palette-sand-deep);
+  --sim: var(--palette-sage-light);
+  --warm: var(--palette-terracotta-light);
+  --cool: var(--palette-sage-light);
+  --risk-0-bg: var(--palette-sage-mist);
+  --risk-0-text: var(--palette-sage-darkest);
+  --risk-1-bg: var(--palette-linen);
+  --risk-1-text: var(--palette-linen-deep);
+  --risk-2-bg: var(--palette-sand);
+  --risk-2-text: var(--palette-sand-darkest);
+  --risk-3-bg: var(--palette-terracotta-tint);
+  --risk-3-text: var(--palette-terracotta-darkest);
   --shadow: none;
   color-scheme: dark;
 }
@@ -74,8 +100,8 @@ p { margin: 0.4rem 0; }
 button { font: inherit; color: inherit; cursor: pointer; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 
-.up { color: var(--up); }
-.down { color: var(--down); }
+.up { color: var(--up-text); }
+.down { color: var(--down-text); }
 .muted { color: var(--muted); }
 .small { font-size: 0.82rem; }
 .block { display: block; }
@@ -134,7 +160,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   border: 1px solid var(--border); background: var(--surface); color: var(--text); font-weight: 600;
 }
 .btn:hover { background: var(--surface-2); text-decoration: none; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.primary:hover { filter: brightness(1.08); }
 .icon-btn { border: none; background: transparent; padding: 0.35rem 0.5rem; border-radius: 8px; color: var(--muted); line-height: 1; }
 .icon-btn:hover { background: var(--surface-2); color: var(--text); }
@@ -165,7 +191,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 30;
   list-style: none; margin: 0; padding: 0.3rem;
   background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.15);
+  box-shadow: 0 12px 32px rgb(31 42 35 / 0.15);
 }
 .search-results li { display: grid; grid-template-columns: 70px 1fr auto; gap: 0.6rem; padding: 0.5rem 0.6rem; border-radius: 8px; cursor: pointer; align-items: center; }
 .search-results li.active { background: var(--surface-2); }
@@ -184,7 +210,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   width: min(320px, 80vw); display: flex; flex-direction: column; gap: 0.3rem;
   padding: 0.75rem 0.85rem; border-radius: 12px;
   background: var(--text); color: var(--bg); font-size: 0.85rem; font-weight: 400; line-height: 1.45;
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.25); text-transform: none; letter-spacing: 0;
+  box-shadow: 0 12px 32px rgb(31 42 35 / 0.25); text-transform: none; letter-spacing: 0;
 }
 .term-pop .term-long { opacity: 0.8; }
 
@@ -250,9 +276,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* ---------- model forecast ---------- */
 .split { display: flex; height: 44px; border-radius: 12px; overflow: hidden; margin: 0.75rem 0; font-weight: 700; font-size: 0.95rem; }
-.split > div { display: flex; align-items: center; min-width: 0; white-space: nowrap; color: #fff; }
-.split-up { background: var(--up); justify-content: flex-start; padding-left: 0.8rem; }
-.split-down { background: var(--down); justify-content: flex-end; padding-right: 0.8rem; }
+.split > div { display: flex; align-items: center; min-width: 0; white-space: nowrap; color: var(--on-accent); }
+.split-up { background: var(--up-text); justify-content: flex-start; padding-left: 0.8rem; }
+.split-down { background: var(--down-text); justify-content: flex-end; padding-right: 0.8rem; }
 .split span { overflow: hidden; text-overflow: ellipsis; }
 .badge { margin-left: 0.3rem; color: var(--up); font-size: 0.75rem; }
 .range-line { font-size: 0.92rem; }
@@ -295,10 +321,10 @@ table.heat td { font-weight: 600; border: 2px solid var(--surface); border-radiu
 /* ---------- risk ---------- */
 .risk-meter { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 0.5rem 0 1rem; }
 .risk-step { height: 34px; border-radius: 6px; background: var(--surface-2); display: grid; place-items: center; font-size: 0.75rem; color: var(--muted); font-weight: 600; }
-.risk-step.filled.lvl-0 { background: #86efac; color: #14532d; }
-.risk-step.filled.lvl-1 { background: #fde68a; color: #713f12; }
-.risk-step.filled.lvl-2 { background: #fdba74; color: #7c2d12; }
-.risk-step.filled.lvl-3 { background: #fca5a5; color: #7f1d1d; }
+.risk-step.filled.lvl-0 { background: var(--risk-0-bg); color: var(--risk-0-text); }
+.risk-step.filled.lvl-1 { background: var(--risk-1-bg); color: var(--risk-1-text); }
+.risk-step.filled.lvl-2 { background: var(--risk-2-bg); color: var(--risk-2-text); }
+.risk-step.filled.lvl-3 { background: var(--risk-3-bg); color: var(--risk-3-text); }
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem 1rem; margin: 0; }
 .stats dt { font-size: 0.8rem; color: var(--muted); }
 .stats dd { margin: 0; font-weight: 700; font-size: 1.05rem; }
