@@ -46,9 +46,9 @@ class Pool:
     dates: np.ndarray               # (N,) datetime64[D]
     ticker_id: np.ndarray           # (N,) int
     tickers: List[str]
-    own: np.ndarray                 # (N, 2H) the stock's own normal-odds rates (SCALARS[1:] before blending)
+    own: np.ndarray                 # (N, 2H) the stock's own normal-odds rates (RATES before blending)
     pooled: np.ndarray              # (N, 2H) pooled rate of the served tickers on the row's date
-    pooled_series: pd.DataFrame     # date x SCALARS[1:], the pooled rates (stored in meta.json for serving)
+    pooled_series: pd.DataFrame     # date x RATES, the pooled rates (stored in meta.json for serving)
     splits: Dict[str, np.ndarray] = field(default_factory=dict)  # name -> row indices (window end)
 
     def windows(self, rows: np.ndarray) -> np.ndarray:
@@ -64,7 +64,7 @@ class Pool:
 def build_pool(
     frames: Dict[str, pd.DataFrame],
     market: Optional[pd.DataFrame],
-    vix: Optional[pd.Series],
+    context: Dict[str, pd.Series],
     train_end: str = TRAIN_END,
     val_end: str = VAL_END,
     no_beat: Collection[str] = (),
@@ -83,7 +83,7 @@ def build_pool(
         if len(df) < F.MIN_HISTORY + 10:
             print(f"[dataset] skipping {ticker}: only {len(df)} days of history")
             continue
-        f = F.build_features(df, market, vix)
+        f = F.build_features(df, market, context)
         lab = F.build_labels(f)
         if served is None or ticker in served:
             h, k = f.base_hits.copy(), f.base_counts.copy()
@@ -114,7 +114,7 @@ def build_pool(
     hit_sum = pd.concat(hits).groupby(level=0).sum()
     count_sum = pd.concat(counts).groupby(level=0).sum()
     pooled_series = pd.DataFrame(F.rate(hit_sum.to_numpy(), count_sum.to_numpy()),
-                                 index=hit_sum.index, columns=F.SCALARS[1:])
+                                 index=hit_sum.index, columns=F.RATES)
     all_dates = np.concatenate(parts["dt"])
     pooled = pooled_series.reindex(pd.DatetimeIndex(all_dates)).to_numpy()
     scalars = np.concatenate(parts["sc"])
@@ -145,7 +145,7 @@ def build_pool(
         dates=all_dates,
         ticker_id=tid,
         tickers=tickers,
-        own=scalars[:, 1:] + 0.5,
+        own=scalars[:, F.RATE_COLS] + 0.5,
         pooled=pooled,
         pooled_series=pooled_series,
     )
@@ -163,19 +163,19 @@ SHRINK_GRID = np.linspace(0.0, 1.0, 101)
 
 
 def labels_for_rates(pool: Pool) -> np.ndarray:
-    """(N, 2H) outcomes matching SCALARS[1:]: up per horizon, then beat per horizon."""
+    """(N, 2H) outcomes matching RATES: up per horizon, then beat per horizon."""
     return np.concatenate([pool.up, pool.beat], axis=1)
 
 
 def fit_shrink_weights(pool: Pool, rows: np.ndarray) -> np.ndarray:
     """One weight per rate in [0, 1] minimizing log loss on `rows` (validation). w = 1 is the own rate alone."""
     y_all = labels_for_rates(pool)[rows]
-    out = np.ones(len(F.SCALARS) - 1)
+    out = np.ones(len(F.RATES))
     for k in range(len(out)):
         y = y_all[:, k]
         m = ~np.isnan(y)
         if m.sum() < F.MIN_BASE_SAMPLES:
-            raise ValueError(f"too few validation outcomes to fit the {F.SCALARS[1 + k]} weight")
+            raise ValueError(f"too few validation outcomes to fit the {F.RATES[k]} weight")
         own, pooled = pool.own[rows][m, k], pool.pooled[rows][m, k]
         losses = [E.log_loss(np.clip(F.shrink(own, pooled, w), 0.01, 0.99), y[m]) for w in SHRINK_GRID]
         out[k] = float(SHRINK_GRID[int(np.argmin(losses))])
@@ -185,12 +185,12 @@ def fit_shrink_weights(pool: Pool, rows: np.ndarray) -> np.ndarray:
 def apply_shrink(pool: Pool, weights: np.ndarray) -> None:
     """Write the blended normal odds into the scalars the model reads (centered at 0.5 like the own rates)."""
     # rows without a pooled rate become NaN here; they are never in a split, so no model reads them
-    pool.scalars[:, 1:] = (F.shrink(pool.own, pool.pooled, weights) - 0.5).astype(np.float32)
+    pool.scalars[:, F.RATE_COLS] = (F.shrink(pool.own, pool.pooled, weights) - 0.5).astype(np.float32)
 
 
 def load_cached_pool(tickers: List[str], train_end: str = TRAIN_END, val_end: str = VAL_END,
                      no_beat: Collection[str] = (), served: Optional[Collection[str]] = None) -> Pool:
-    from kline_model.data import MARKET, load_prices, load_vix
+    from kline_model.data import MARKET, load_context, load_prices
 
     frames = {}
     missing = []
@@ -203,7 +203,8 @@ def load_cached_pool(tickers: List[str], train_end: str = TRAIN_END, val_end: st
     if missing:
         print(f"[dataset] no cached prices for {len(missing)} tickers (run python -m kline_model.data): {', '.join(missing[:10])}")
     market = load_prices(MARKET)
-    vix = load_vix()
-    if market is None or vix is None:
-        raise FileNotFoundError("SPY or VIX cache missing: run python -m kline_model.data")
-    return build_pool(frames, market, vix, train_end, val_end, no_beat, served)
+    context = {k: s for k in F.MODEL_CONTEXT if (s := load_context(k)) is not None}
+    absent = [k for k in F.MODEL_CONTEXT if k not in context]
+    if market is None or absent:
+        raise FileNotFoundError(f"cache missing for {', '.join(absent or [MARKET])}: run python -m kline_model.data")
+    return build_pool(frames, market, context, train_end, val_end, no_beat, served)

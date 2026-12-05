@@ -41,7 +41,7 @@ def test_momentum_skips_the_last_month_and_reversal_ends_a_year_back():
     n = 1600
     df, m = synthetic(n, 1), synthetic(n, 99)
     x = F.candidate_inputs(df, m, None, {})
-    f = F.build_features(df, m, None)
+    f = F.build_features(df, m, _context(m.index))
     c, t = df["Close"].to_numpy(), 1500
     assert x["mom_12_1"].iloc[t] == pytest.approx(np.log(c[t - 21] / c[t - 252]) / (f.sigma[t] * np.sqrt(231)), rel=1e-6)
     assert x["rev_5y_1y"].iloc[t] == pytest.approx(np.log(c[t - 252] / c[t - 1260]) / (f.sigma[t] * np.sqrt(1008)), rel=1e-6)
@@ -109,9 +109,9 @@ def test_screen_runs_end_to_end_on_synthetic_data():
     frames = {f"S{i}": synthetic(n, i) for i in range(3)}
     m = synthetic(n, 99)
     ctx = _context(m.index)
-    res = S.run(frames, m, ctx["VIX"], synthetic(n, 5), ctx, served={"S0", "S1"}, no_beat={"S1"},
+    res = S.run(frames, m, synthetic(n, 5), ctx, served={"S0", "S1"}, no_beat={"S1"},
                 train_samples=50_000, seed=0, train_end=str(m.index[2600].date()), val_end=str(m.index[3600].date()))
-    assert res["tests"] == len(F.CANDIDATES) * (len(F.SCALARS) - 1)
+    assert res["tests"] == len(F.CANDIDATES) * len(F.RATES)
     assert set(res["results"]) == set(F.CANDIDATES)
     assert "Placebos that passed" in S.markdown(res)
 

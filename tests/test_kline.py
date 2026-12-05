@@ -15,23 +15,26 @@ from kline_model import features as F
 from tests.fixtures import synthetic
 
 
-def market_and_vix(n: int):
+def market_and_context(n: int):
     m = synthetic(n, seed=99)
-    vix = pd.Series(np.exp(np.random.default_rng(5).normal(3.0, 0.2, n)), index=m.index)
-    return m, vix
+    rng = np.random.default_rng(5)
+    ctx = {"VIX": pd.Series(np.exp(rng.normal(3.0, 0.2, n)), index=m.index)}
+    for k, level in (("OIL", 60.0), ("DGS10", 3.0), ("DGS3MO", 1.5)):
+        ctx[k] = pd.Series(level * np.exp(np.cumsum(rng.normal(0, 0.01, n))), index=m.index)
+    return m, ctx
 
 
 def test_features_are_causal():
     n = 2500
     df = synthetic(n)
-    m, vix = market_and_vix(n)
+    m, ctx = market_and_context(n)
     t = 2000
-    a = F.build_features(df, m, vix)
+    a = F.build_features(df, m, ctx)
     noisy = df.copy()
     noisy.iloc[t + 1:, :4] *= np.exp(np.random.default_rng(3).normal(0, 0.2, (n - t - 1, 1)))
     m2 = m.copy()
     m2.iloc[t + 1:, :4] *= 1.3
-    b = F.build_features(noisy, m2, vix.where(vix.index <= df.index[t], 80.0))
+    b = F.build_features(noisy, m2, {k: v.where(v.index <= df.index[t], 80.0) for k, v in ctx.items()})
     xa, ma, sa = F.window(a, t)
     xb, mb, sb = F.window(b, t)
     np.testing.assert_allclose(xa, xb)
@@ -40,11 +43,32 @@ def test_features_are_causal():
     assert a.valid[t] and b.valid[t]
 
 
+def test_model_reads_the_screened_inputs_exactly_as_screened():
+    n = 2500
+    df = synthetic(n)
+    m, ctx = market_and_context(n)
+    f = F.build_features(df, m, ctx)
+    want = F.candidate_inputs(df, m, None, ctx)[F.SCREENED]
+    t = 2000
+    np.testing.assert_allclose(f.scalars[t, F.RATE_COLS.stop:], want.iloc[t].to_numpy(), rtol=1e-6)
+    # oil uses the value a week back, Treasury yields the day before: changing either later moves nothing at t
+    moved = {**ctx, "OIL": ctx["OIL"].copy(), "DGS10": ctx["DGS10"].copy()}
+    moved["OIL"].iloc[t - 4:] *= 3.0
+    moved["DGS10"].iloc[t:] += 5.0
+    np.testing.assert_allclose(F.build_features(df, m, moved).scalars[t], f.scalars[t])
+
+
+def test_features_refuse_missing_context():
+    m, ctx = market_and_context(2500)
+    with pytest.raises(ValueError, match="OIL"):
+        F.build_features(synthetic(2500), m, {k: v for k, v in ctx.items() if k != "OIL"})
+
+
 def test_monthly_block_covers_the_21_days_ending_at_e():
     n = 2500
     df = synthetic(n)
-    m, vix = market_and_vix(n)
-    f = F.build_features(df, m, vix)
+    m, ctx = market_and_context(n)
+    f = F.build_features(df, m, ctx)
     e = 2000
     c, hi = df["Close"].to_numpy(), df["High"].to_numpy()
     lo = df["Low"].to_numpy()
@@ -64,9 +88,9 @@ def test_monthly_block_covers_the_21_days_ending_at_e():
 def test_missing_spy_day_invalidates_windows_instead_of_filling():
     n = 3500
     df = synthetic(n)
-    m, vix = market_and_vix(n)
+    m, ctx = market_and_context(n)
     gap = 2000
-    f = F.build_features(df, m.drop(m.index[gap]), vix)
+    f = F.build_features(df, m.drop(m.index[gap]), ctx)
     # a block's SPY return reads SPY's closes at the block's two ends: windows with a block ending on
     # the missing day, or starting from it, are unusable; one that only passes over it is not
     assert not f.valid[gap] and not f.valid[gap + 21] and not f.valid[gap + 21 * 30]
@@ -117,10 +141,10 @@ def test_normal_odds_ignores_history_beyond_window():
 def test_splits_do_not_leak_labels():
     n = 4500
     frames = {"AAA": synthetic(n, 1), "BBB": synthetic(n, 2)}
-    m, vix = market_and_vix(n)
+    m, ctx = market_and_context(n)
     dates = m.index
     train_end, val_end = str(dates[2500].date()), str(dates[3500].date())
-    pool = D.build_pool(frames, m, vix, train_end, val_end, no_beat={"BBB"})
+    pool = D.build_pool(frames, m, ctx, train_end, val_end, no_beat={"BBB"})
     tr, va, te = (pool.splits[k] for k in ("train", "val", "test"))
     assert len(tr) and len(va) and len(te)
     t_end, v_end = np.datetime64(train_end), np.datetime64(val_end)
@@ -147,7 +171,8 @@ def test_untrained_model_predicts_normal_odds():
     x = torch.randn(8, F.LOOKBACK, len(F.CHANNELS))
     m = torch.randn(8, F.MONTH_LOOKBACK, len(F.MONTH_CHANNELS))
     s = torch.zeros(8, len(F.SCALARS))
-    s[:, 1:] = torch.tensor([0.05, 0.10, -0.05, -0.10])  # up 55%, 60%; beats SPY 45%, 40%
+    s[:, F.RATE_COLS] = torch.tensor([0.05, 0.10, -0.05, -0.10])  # up 55%, 60%; beats SPY 45%, 40%
+    s[:, F.RATE_COLS.stop:] = torch.randn(8, len(F.SCREENED))  # the other inputs move only the adjustment
     with torch.no_grad():
         up_logit, beat_logit, q, _, _ = model(x, m, s)
     np.testing.assert_allclose(torch.sigmoid(up_logit).numpy(), np.tile([0.55, 0.60], (8, 1)), atol=1e-6)
@@ -206,8 +231,8 @@ def test_export_and_serve_roundtrip(tmp_path, monkeypatch):
         "data": {"n_tickers": 2, "tickers": ["AAA", "BBB"], "served": ["AAA"],
                  "train_end": "x", "val_end": "y", "test_last_date": "z"},
         # w = 0 for every rate: served normal odds must equal the stored pooled rate exactly
-        "normal_odds": {"weights": {k: 0.0 for k in F.SCALARS[1:]}, "as_of": "2026-11-30",
-                        "latest": {k: 0.6 for k in F.SCALARS[1:]}},
+        "normal_odds": {"weights": {k: 0.0 for k in F.RATES}, "as_of": "2026-11-30",
+                        "latest": {k: 0.6 for k in F.RATES}},
         "evaluation": {
             # 1m passed, 3m was never tested
             "horizons": {"1m": hz, "3m": untested},
@@ -220,8 +245,8 @@ def test_export_and_serve_roundtrip(tmp_path, monkeypatch):
     (tmp_path / "meta.json").write_text(json.dumps(meta))
     fc = inference.Forecaster(tmp_path)
     n = 2500
-    m, vix = market_and_vix(n)
-    out = fc.forecast(synthetic(n), m, vix)
+    m, ctx = market_and_context(n)
+    out = fc.forecast(synthetic(n), m, ctx)
     assert out["status"] == "ok"
     hs = out["horizons"]
     assert set(hs) == {"1m", "3m"}
@@ -237,20 +262,25 @@ def test_export_and_serve_roundtrip(tmp_path, monkeypatch):
         assert h["range"]["p10"] <= h["range"]["p50"] <= h["range"]["p90"]
     # "beats the S&P 500" passed its gate here but is not served (plan decision 9)
     assert "beat" not in json.dumps(out)
-    assert fc.forecast(synthetic(F.MIN_HISTORY - 50), m, vix)["status"] == "insufficient_history"
+    assert fc.forecast(synthetic(F.MIN_HISTORY - 50), m, ctx)["status"] == "insufficient_history"
     # only served tickers the model was trained and tested on get model odds
     assert fc.covers("aaa") and not fc.covers("BBB") and not fc.covers("TQQQ")
     assert fc.not_covered()["status"] == "not_covered"
 
     # SPY cached a day behind the stock: forecast as of the last day both have, never "not enough history"
     stock = synthetic(n)
-    lag = fc.forecast(stock, m.iloc[:-1], vix)
+    lag = fc.forecast(stock, m.iloc[:-1], ctx)
     assert lag["status"] == "ok" and lag["as_of"] == str(stock.index[-2].date())
+
+    # a context series that stopped updating (or is absent) gives no odds rather than a stale reading
+    stale = {**ctx, "OIL": ctx["OIL"][ctx["OIL"].index <= m.index[-1] - pd.Timedelta(days=30)]}
+    assert fc.forecast(synthetic(n), m, stale)["status"] == "unavailable"
+    assert fc.forecast(synthetic(n), m, {k: v for k, v in ctx.items() if k != "DGS3MO"})["status"] == "unavailable"
 
     # a horizon that failed its gate publishes no model odds either
     meta["evaluation"]["horizons"]["1m"] = failed
     (tmp_path / "meta.json").write_text(json.dumps(meta))
-    h1 = inference.Forecaster(tmp_path).forecast(synthetic(n), m, vix)["horizons"]["1m"]
+    h1 = inference.Forecaster(tmp_path).forecast(synthetic(n), m, ctx)["horizons"]["1m"]
     assert not h1["passed"] and h1["prob_up"] is None and h1["prob_down"] is None
 
 
@@ -296,8 +326,8 @@ def test_gates_use_served_tickers_and_skip_no_beat_labels():
 
     n = 4500
     frames = {"AAA": synthetic(n, 1), "BBB": synthetic(n, 2), "CCC": synthetic(n, 3)}
-    m, vix = market_and_vix(n)
-    pool = D.build_pool(frames, m, vix, str(m.index[2500].date()), str(m.index[3500].date()), no_beat={"BBB"})
+    m, ctx = market_and_context(n)
+    pool = D.build_pool(frames, m, ctx, str(m.index[2500].date()), str(m.index[3500].date()), no_beat={"BBB"})
     args = argparse.Namespace(seed=0, baseline_samples=2000)
     cpu = T.torch.device("cpu")
     ev = T.evaluate_all(KLineNet().eval(), pool, cpu, args, served={"AAA", "BBB"})
@@ -315,10 +345,10 @@ def test_gates_use_served_tickers_and_skip_no_beat_labels():
 def test_pooled_rate_sums_served_counts_by_date():
     n = 2500
     frames = {"AAA": synthetic(n, 1), "BBB": synthetic(n, 2), "CCC": synthetic(n, 3)}
-    m, vix = market_and_vix(n)
-    pool = D.build_pool(frames, m, vix, str(m.index[1700].date()), str(m.index[2100].date()),
+    m, ctx = market_and_context(n)
+    pool = D.build_pool(frames, m, ctx, str(m.index[1700].date()), str(m.index[2100].date()),
                         no_beat={"BBB"}, served={"AAA", "BBB"})
-    fa, fb = (F.build_features(frames[t], m, vix) for t in ("AAA", "BBB"))
+    fa, fb = (F.build_features(frames[t], m, ctx) for t in ("AAA", "BBB"))
     t = 2000
     date = m.index[t]
     up = 0  # 1m up rate: both served tickers count; CCC is not served
@@ -336,7 +366,7 @@ def test_shrink_weight_follows_the_better_rate():
     from types import SimpleNamespace
 
     rng = np.random.default_rng(0)
-    n, k = 40000, len(F.SCALARS) - 1
+    n, k = 40000, len(F.RATES)
     truth = rng.uniform(0.3, 0.7, n)
     y = (rng.random(n) < truth).astype(np.float32)
     labels = np.repeat(y[:, None], len(F.HORIZONS), axis=1)
@@ -353,11 +383,13 @@ def test_shrink_weight_follows_the_better_rate():
 def test_apply_shrink_writes_the_blend_into_the_model_scalars():
     n = 2500
     frames = {"AAA": synthetic(n, 1), "BBB": synthetic(n, 2)}
-    m, vix = market_and_vix(n)
-    pool = D.build_pool(frames, m, vix, str(m.index[1700].date()), str(m.index[2100].date()))
-    w = np.linspace(0.0, 1.0, len(F.SCALARS) - 1)
+    m, ctx = market_and_context(n)
+    pool = D.build_pool(frames, m, ctx, str(m.index[1700].date()), str(m.index[2100].date()))
+    w = np.linspace(0.0, 1.0, len(F.RATES))
     log_sigma = pool.scalars[:, 0].copy()
+    screened = pool.scalars[:, F.RATE_COLS.stop:].copy()
     D.apply_shrink(pool, w)
     r = pool.splits["test"][0]
-    np.testing.assert_allclose(pool.scalars[r, 1:] + 0.5, w * pool.own[r] + (1 - w) * pool.pooled[r], atol=1e-6)
+    np.testing.assert_allclose(pool.scalars[r, F.RATE_COLS] + 0.5, w * pool.own[r] + (1 - w) * pool.pooled[r], atol=1e-6)
     np.testing.assert_array_equal(pool.scalars[:, 0], log_sigma)
+    np.testing.assert_array_equal(pool.scalars[:, F.RATE_COLS.stop:], screened)

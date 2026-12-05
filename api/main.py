@@ -22,6 +22,7 @@ import re
 import threading
 import time
 from collections import defaultdict, deque
+from functools import partial
 from pathlib import Path
 from typing import Any, Deque, Dict, List
 
@@ -34,7 +35,8 @@ from starlette.concurrency import run_in_threadpool
 
 from api import analysis
 from api.providers import ProviderError, TickerNotFound, TTLCache, make_provider
-from kline_model.data import MARKET as BENCHMARK, fetch_vix
+from kline_model.data import FRED_CONTEXT, MARKET as BENCHMARK, fetch_fred
+from kline_model.features import MODEL_CONTEXT
 from kline_model.inference import get_forecaster
 
 log = logging.getLogger("api")
@@ -52,7 +54,7 @@ DISCLAIMER = (
 app = FastAPI(title="K-line Analyzer", docs_url="/api/docs", openapi_url="/api/openapi.json")
 provider = make_provider()
 _analysis_cache = TTLCache(ttl=15 * 60, max_items=256)
-_vix_cache = TTLCache(ttl=6 * 3600, max_items=1)
+_context_cache = TTLCache(ttl=6 * 3600, max_items=len(MODEL_CONTEXT))
 
 origins = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()]
 if origins:
@@ -130,13 +132,17 @@ def _benchmark() -> pd.DataFrame | None:
         return None
 
 
-def _vix() -> pd.Series | None:
-    # Failures raise out of get_or_set, so they are retried next time instead of being cached.
-    try:
-        return _vix_cache.get_or_set("vix", fetch_vix)
-    except Exception:
-        log.exception("VIX download failed")
-        return None
+def _context() -> Dict[str, pd.Series] | None:
+    """The FRED series the model reads, or None if any of them can't be downloaded."""
+    out = {}
+    for name in MODEL_CONTEXT:
+        # Failures raise out of get_or_set, so they are retried next time instead of being cached.
+        try:
+            out[name] = _context_cache.get_or_set(name, partial(fetch_fred, FRED_CONTEXT[name], name))
+        except Exception:
+            log.exception("%s download failed", name)
+            return None
+    return out
 
 
 def _model_forecast(ticker: str, df: pd.DataFrame, bench: pd.DataFrame | None) -> Dict[str, Any]:
@@ -146,11 +152,11 @@ def _model_forecast(ticker: str, df: pd.DataFrame, bench: pd.DataFrame | None) -
         return {"status": "not_deployed"}
     if not fc.covers(ticker):
         return fc.not_covered()
-    vix = _vix()
-    if bench is None or vix is None:
+    context = _context()
+    if bench is None or context is None:
         return {"status": "unavailable", "message": "Market data the model needs is unavailable right now."}
     try:
-        return fc.forecast(df, bench, vix)
+        return fc.forecast(df, bench, context)
     except Exception:
         log.exception("model forecast failed")
         return {"status": "unavailable", "message": "The model could not run for this stock."}

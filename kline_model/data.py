@@ -109,10 +109,6 @@ def fetch_fred(series_id: str, name: str, timeout: float = 30.0) -> pd.Series:
     return parse_fred_csv(resp.text, name)
 
 
-def fetch_vix(timeout: float = 30.0) -> pd.Series:
-    return fetch_fred(FRED_CONTEXT["VIX"], "VIX", timeout)
-
-
 def load_prices(ticker: str) -> Optional[pd.DataFrame]:
     p = price_path(ticker)
     return pd.read_parquet(p) if p.exists() else None
@@ -121,10 +117,6 @@ def load_prices(ticker: str) -> Optional[pd.DataFrame]:
 def load_context(name: str) -> Optional[pd.Series]:
     p = context_path(name)
     return pd.read_parquet(p)[name] if p.exists() else None
-
-
-def load_vix() -> Optional[pd.Series]:
-    return load_context("VIX")
 
 
 def _record(manifest: Dict[str, Dict], key: str, source: str, index: pd.DatetimeIndex) -> None:
