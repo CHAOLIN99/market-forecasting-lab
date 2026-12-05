@@ -22,6 +22,10 @@ from kline_model import features as F
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DIR = ROOT / "saved_models" / "kline"
+# Training reads each context series a day or a week back, and gaps of a few days (holidays, late
+# releases) are normal. A series with no value for two weeks has stopped, and carrying its last
+# value forward would describe an old market, not today's.
+MAX_CONTEXT_AGE = pd.Timedelta(days=14)
 
 
 def _sigmoid(z: float) -> float:
@@ -56,8 +60,8 @@ class Forecaster:
             if not all(math.isfinite(float(cal[k])) for k in ("adjustment_scale", "range_scale")):
                 raise RuntimeError(f"meta.json has no valid calibration for {key}; retrain it")
         no = self.meta["normal_odds"]
-        self.shrink_w = np.array([float(no["weights"][k]) for k in F.SCALARS[1:]])
-        self.pooled = np.array([float(no["latest"][k]) for k in F.SCALARS[1:]])
+        self.shrink_w = np.array([float(no["weights"][k]) for k in F.RATES])
+        self.pooled = np.array([float(no["latest"][k]) for k in F.RATES])
         if not (np.isfinite(self.shrink_w).all() and np.isfinite(self.pooled).all()):
             raise RuntimeError("meta.json has no valid normal-odds blend; retrain it")
         opts = ort.SessionOptions()
@@ -78,7 +82,8 @@ class Forecaster:
             "tickers": len(self.tickers),
         }
 
-    def forecast(self, df: pd.DataFrame, market: pd.DataFrame, vix: pd.Series) -> Dict[str, Any]:
+    def forecast(self, df: pd.DataFrame, market: pd.DataFrame, context: Dict[str, pd.Series]) -> Dict[str, Any]:
+        """context: the MODEL_CONTEXT series from FRED, read exactly as in training (features.CONTEXT_LAG)."""
         # The stock and SPY are fetched and cached separately, so SPY can lag the stock by a day around
         # the close. The monthly view needs SPY's close on the forecast day, so forecast as of the last
         # day both have (as_of says which) rather than fill SPY.
@@ -87,7 +92,13 @@ class Forecaster:
             years = F.MIN_HISTORY / F.TRADING_DAYS
             return {"status": "insufficient_history",
                     "message": f"The model needs about {years:.0f} years ({F.MIN_HISTORY} trading days) of history for this stock."}
-        f = F.build_features(df, market, vix)
+        stale = [k for k in F.MODEL_CONTEXT
+                 if k not in context or context[k].dropna().empty
+                 or context[k].dropna().index.max() < df.index[-1] - MAX_CONTEXT_AGE]
+        if stale:
+            return {"status": "unavailable",
+                    "message": f"Market data the model needs is out of date ({', '.join(stale)}), so no model odds are shown."}
+        f = F.build_features(df, market, context)
         t = len(df) - 1
         if not f.valid[t]:
             return {"status": "unavailable",
@@ -96,7 +107,7 @@ class Forecaster:
         x, m, own = F.window(f, t)
         # the same blend training applied: own 10-year rate with the pooled rate stored at training
         s = own.copy()
-        s[1:] = (F.shrink(own[1:].astype(float) + 0.5, self.pooled, self.shrink_w) - 0.5).astype(np.float32)
+        s[F.RATE_COLS] = (F.shrink(own[F.RATE_COLS].astype(float) + 0.5, self.pooled, self.shrink_w) - 0.5).astype(np.float32)
         with self.lock:
             up_logit, _beat_logit, quant, logvol = self.session.run(None, {"x": x[None], "m": m[None], "s": s[None]})
         ev = self.meta["evaluation"]

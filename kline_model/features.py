@@ -38,6 +38,8 @@ Scalars at bar t:
     known at t. These are the stock's own rates. Training blends each one with the pooled rate of all
     served tickers, `shrink(own, pooled, w)`, before the model sees it, and serving applies the
     same blend with the weights and latest pooled rates stored in meta.json.
+    Then the inputs kept by the screen (docs/kline_data_plan.md section 7), exactly as
+    `candidate_inputs` defines them: mom_12_1, spy_trend, oil_12m, term_spread.
 """
 
 from __future__ import annotations
@@ -49,11 +51,15 @@ from typing import Dict, Optional
 import numpy as np
 import pandas as pd
 
-FEATURE_VERSION = 3
+FEATURE_VERSION = 4
 CHANNELS = ["r", "gap", "upper", "lower", "body", "volume", "market", "vix", "trend50", "trend200"]
 MONTH_CHANNELS = ["m_ret", "m_range", "m_close", "m_volume", "m_market"]
 HORIZONS: Dict[str, int] = {"1m": 21, "3m": 63}
-SCALARS = (["log_sigma"] + [f"normal_{k}" for k in HORIZONS] + [f"beat_normal_{k}" for k in HORIZONS])
+RATES = [f"normal_{k}" for k in HORIZONS] + [f"beat_normal_{k}" for k in HORIZONS]
+SCREENED = ["mom_12_1", "spy_trend", "oil_12m", "term_spread"]
+SCALARS = ["log_sigma"] + RATES + SCREENED
+RATE_COLS = slice(1, 1 + len(RATES))   # the normal-odds columns of the scalars
+MODEL_CONTEXT = ("VIX", "OIL", "DGS10", "DGS3MO")  # context series the model reads
 LOOKBACK = 60          # daily candles the model reads
 MONTH_DAYS = 21        # trading days per monthly block
 MONTH_LOOKBACK = 60    # monthly blocks the model reads (~5 years)
@@ -74,8 +80,8 @@ class StockFeatures:
     scalars: np.ndarray             # (n, len(SCALARS)) float32
     sigma: np.ndarray               # (n,) daily sigma used for scaling
     months: np.ndarray              # (n, len(MONTH_CHANNELS)) float32, block ending at each day
-    base_hits: np.ndarray           # (n, 2H) rolling event counts behind SCALARS[1:] (up, then beat)
-    base_counts: np.ndarray         # (n, 2H) rolling known-outcome counts behind SCALARS[1:]
+    base_hits: np.ndarray           # (n, 2H) rolling event counts behind RATES (up, then beat)
+    base_counts: np.ndarray         # (n, 2H) rolling known-outcome counts behind RATES
     valid: np.ndarray               # (n,) bool: daily and monthly windows ending here are usable
     close: np.ndarray               # (n,)
     market_close: np.ndarray        # (n,) SPY close on the same dates, NaN where SPY has none
@@ -185,13 +191,16 @@ def month_rows(t: int) -> np.ndarray:
     return t - MONTH_DAYS * np.arange(MONTH_LOOKBACK - 1, -1, -1)
 
 
-def build_features(df: pd.DataFrame, market: Optional[pd.DataFrame], vix: Optional[pd.Series]) -> StockFeatures:
+def build_features(df: pd.DataFrame, market: Optional[pd.DataFrame], context: Dict[str, pd.Series]) -> StockFeatures:
     """
-    df:     OHLCV for one stock (adjusted), DatetimeIndex ascending.
-    market: OHLCV for SPY. None leaves no usable window: the monthly market channel and the
-            "beats SPY" normal odds need it.
-    vix:    daily VIX level series (or None -> vix channel is 0).
+    df:      OHLCV for one stock (adjusted), DatetimeIndex ascending.
+    market:  OHLCV for SPY. None leaves no usable window: the monthly market channel and the
+             "beats SPY" normal odds need it.
+    context: the MODEL_CONTEXT series (FRED levels by date); a day without them is not usable.
     """
+    missing = [k for k in MODEL_CONTEXT if k not in context]
+    if missing:
+        raise ValueError(f"context series missing: {', '.join(missing)}")
     df = df.sort_index()
     o, h, l, c = (df[k].to_numpy(float) for k in ("Open", "High", "Low", "Close"))
     v = df["Volume"].to_numpy(float)
@@ -228,11 +237,13 @@ def build_features(df: pd.DataFrame, market: Optional[pd.DataFrame], vix: Option
         ch_mkt = np.zeros(len(idx))
         mkt_close = np.full(len(idx), np.nan)
         mkt_sigma = np.full(len(idx), np.nan)
-    if vix is not None and len(vix):
-        vv = vix.reindex(idx.union(vix.index)).sort_index().ffill().reindex(idx).shift(1)
-        ch_vix = np.log(vv.to_numpy() / 20.0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        vix = lagged_on(context["VIX"], idx)
+        ch_vix = np.log(vix / 20.0)
+    if market is not None and len(market):
+        screened = candidate_inputs(df, market, None, context)[SCREENED].to_numpy(float)
     else:
-        ch_vix = np.zeros(len(idx))
+        screened = np.full((len(idx), len(SCREENED)), np.nan)
 
     channels = np.stack([ch_r, ch_gap, ch_up, ch_lo, ch_body, ch_vol, ch_mkt, ch_vix, ch_t50, ch_t200], axis=1)
     channels = np.clip(np.nan_to_num(channels, nan=0.0, posinf=CLIP, neginf=-CLIP), -CLIP, CLIP)
@@ -244,8 +255,9 @@ def build_features(df: pd.DataFrame, market: Optional[pd.DataFrame], vix: Option
     counts += [known_counts(beat_events(c, mkt_close, hz), hz) for hz in HORIZONS.values()]
     base_hits = np.stack([k[0] for k in counts], axis=1)
     base_counts = np.stack([k[1] for k in counts], axis=1)
-    scalars = np.column_stack([np.log(s * math.sqrt(TRADING_DAYS)), rate(base_hits, base_counts) - 0.5])
-    scal_ok = np.isfinite(scalars).all(axis=1)
+    scalars = np.column_stack([np.log(s * math.sqrt(TRADING_DAYS)), rate(base_hits, base_counts) - 0.5,
+                               np.clip(screened, -CLIP, CLIP)])
+    scal_ok = np.isfinite(scalars).all(axis=1) & np.isfinite(ch_vix)
 
     n = len(idx)
     pos = np.arange(n)

@@ -496,7 +496,7 @@ def main(argv: Optional[list] = None) -> int:
     pool = D.load_cached_pool(tickers, args.train_end, args.val_end, set(read_no_beat(args.universe)), served)
     weights = D.fit_shrink_weights(pool, D.served_rows(pool, pool.splits["val"], served))
     D.apply_shrink(pool, weights)
-    print(f"[train] normal-odds weights (1 = own rate only): {dict(zip(F.SCALARS[1:], weights.round(2)))}")
+    print(f"[train] normal-odds weights (1 = own rate only): {dict(zip(F.RATES, weights.round(2)))}")
     dev = device()
     if args.bf16 and dev.type != "cuda":
         ap.error(f"--bf16 needs a CUDA GPU; this run would use {dev.type}")
@@ -554,7 +554,7 @@ def write_validation(args: argparse.Namespace, pool: D.Pool, weights: np.ndarray
         "feature_version": F.FEATURE_VERSION,
         "tickers": pool.tickers,
         "windows": {k: int(len(v)) for k, v in pool.splits.items() if k != "test"},
-        "normal_odds_weights": {k: float(w) for k, w in zip(F.SCALARS[1:], weights)},
+        "normal_odds_weights": {k: float(w) for k, w in zip(F.RATES, weights)},
         "best_epoch": best["epoch"],
         "best_val_log_loss": best["val_log_loss"],
         "normal_odds_val_log_loss": epochs[0]["val_log_loss"],
@@ -574,11 +574,11 @@ def normal_odds_meta(pool: D.Pool, weights: np.ndarray) -> Dict:
         raise ValueError("no date has a pooled rate for every normal-odds column")
     monthly = series.groupby(series.index.to_period("M")).tail(1)
     return {
-        "weights": {k: float(w) for k, w in zip(F.SCALARS[1:], weights)},
+        "weights": {k: float(w) for k, w in zip(F.RATES, weights)},
         "as_of": str(series.index[-1].date()),
         "latest": {k: float(v) for k, v in series.iloc[-1].items()},
         "monthly": {"dates": [str(d.date()) for d in monthly.index],
-                    **{k: [round(float(v), 5) for v in monthly[k]] for k in F.SCALARS[1:]}},
+                    **{k: [round(float(v), 5) for v in monthly[k]] for k in F.RATES}},
     }
 
 

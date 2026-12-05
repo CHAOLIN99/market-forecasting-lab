@@ -157,16 +157,17 @@ def counts(real: Dict, fake: Dict) -> bool:
     return bool(real.get("passed")) and not fake.get("passed")
 
 
-def run(frames: Dict[str, pd.DataFrame], market: pd.DataFrame, vix: pd.Series, small_caps: Optional[pd.DataFrame],
+def run(frames: Dict[str, pd.DataFrame], market: pd.DataFrame, small_caps: Optional[pd.DataFrame],
         context: Dict[str, pd.Series], served: set, no_beat: set, train_samples: int, seed: int,
         train_end: str = D.TRAIN_END, val_end: str = D.VAL_END) -> Dict:
-    pool = D.build_pool(frames, market, vix, train_end, val_end, no_beat, served)
+    pool = D.build_pool(frames, market, context, train_end, val_end, no_beat, served)
     va = D.served_rows(pool, pool.splits["val"], served)
     weights = D.fit_shrink_weights(pool, va)
     D.apply_shrink(pool, weights)
     tr_all = D.served_rows(pool, pool.splits["train"], served)
     rng = np.random.default_rng(seed)
-    tr = np.sort(rng.choice(tr_all, size=min(len(tr_all), train_samples), replace=False))
+    # 0 = every served training row. A subsample makes borderline passes depend on which rows were drawn.
+    tr = tr_all if not train_samples else np.sort(rng.choice(tr_all, size=min(len(tr_all), train_samples), replace=False))
     X = candidate_matrix(frames, pool, market, small_caps, context)
     all_labels = D.labels_for_rates(pool)
     results: Dict[str, Dict] = {}
@@ -176,7 +177,7 @@ def run(frames: Dict[str, pd.DataFrame], market: pd.DataFrame, vix: pd.Series, s
         x = X[name].to_numpy(float)
         xp = placebo(x, pool.ticker_id)
         results[name] = {}
-        for k, rate_name in enumerate(F.SCALARS[1:]):
+        for k, rate_name in enumerate(F.RATES):
             outcome = "beat" if rate_name.startswith("beat_") else "up"
             key = rate_name.rsplit("_", 1)[-1]
             col = 1 + k
@@ -191,7 +192,7 @@ def run(frames: Dict[str, pd.DataFrame], market: pd.DataFrame, vix: pd.Series, s
     for outcome, names in kept.items():
         joint[outcome] = {}
         survivors = set()
-        for k, rate_name in enumerate(F.SCALARS[1:]):
+        for k, rate_name in enumerate(F.RATES):
             if rate_name.startswith("beat_") != (outcome == "beat") or not names:
                 continue
             key = rate_name.rsplit("_", 1)[-1]
@@ -205,7 +206,7 @@ def run(frames: Dict[str, pd.DataFrame], market: pd.DataFrame, vix: pd.Series, s
         "keep_win_share": KEEP_WIN_SHARE,
         "tests": n_tests,
         "expected_false_passes_if_no_signal": round(n_tests * (1 - KEEP_WIN_SHARE), 2),
-        "normal_odds_weights": {k: float(w) for k, w in zip(F.SCALARS[1:], weights)},
+        "normal_odds_weights": {k: float(w) for k, w in zip(F.RATES, weights)},
         "train_rows": int(len(tr)), "val_rows": int(len(va)),
         "tickers": len(pool.tickers), "served_tickers": int(len(served & set(pool.tickers))),
         "results": results,
@@ -219,7 +220,7 @@ def run(frames: Dict[str, pd.DataFrame], market: pd.DataFrame, vix: pd.Series, s
 def markdown(res: Dict) -> str:
     lines = [f"Screened {len(res['candidates'])} inputs x {res['tests'] // len(res['candidates'])} outcome/horizon "
              f"pairs = {res['tests']} tests on {res['served_tickers']} served tickers "
-             f"({res['train_rows']:,} training rows sampled, {res['val_rows']:,} validation rows). Keep rule: validation "
+             f"({res['train_rows']:,} training rows, {res['val_rows']:,} validation rows). Keep rule: validation "
              f"log loss improves, block-bootstrap win share >= {res['keep_win_share']}, and the placebo does not "
              f"also pass. With no real signal about "
              f"{res['expected_false_passes_if_no_signal']} tests would pass by luck.", "",
@@ -252,8 +253,9 @@ def load_inputs(universe: Path, limit: int):
     market = load_prices(MARKET)
     context = {k: s for k in F.CONTEXT_SERIES if (s := load_context(k)) is not None}
     absent = [k for k in F.CONTEXT_SERIES if k not in context]
-    if market is None or "VIX" not in context:
-        raise FileNotFoundError("SPY or VIX cache missing: run python -m kline_model.data")
+    needed = [k for k in F.MODEL_CONTEXT if k not in context]
+    if market is None or needed:
+        raise FileNotFoundError(f"cache missing for {', '.join(needed or [MARKET])}: run python -m kline_model.data")
     if absent:
         print(f"[screen] context series not cached (their inputs will show as unavailable): {', '.join(absent)}")
     return frames, market, context, load_prices(SMALL_CAPS)
@@ -263,12 +265,12 @@ def main(argv: Optional[list] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--universe", type=Path, default=Path(__file__).resolve().parent / "universe.txt")
     ap.add_argument("--limit", type=int, default=0)
-    ap.add_argument("--train-samples", type=int, default=600_000)
+    ap.add_argument("--train-samples", type=int, default=0, help="0 (default) fits on every served training row")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args(argv)
     frames, market, context, small_caps = load_inputs(args.universe, args.limit)
-    res = run(frames, market, context["VIX"], small_caps, context, set(read_served(args.universe)),
+    res = run(frames, market, small_caps, context, set(read_served(args.universe)),
               set(read_no_beat(args.universe)), args.train_samples, args.seed)
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "screening.json").write_text(json.dumps(res, indent=1))

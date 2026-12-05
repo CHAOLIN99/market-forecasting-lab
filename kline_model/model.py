@@ -53,8 +53,8 @@ class KLineNet(nn.Module):
     def __init__(self, d_model: int = 64, layers: int = 2, heads: int = 4, dropout: float = 0.1) -> None:
         super().__init__()
         n_ch, n_sc, L, H = len(F.CHANNELS), len(F.SCALARS), F.LOOKBACK, len(F.HORIZONS)
-        if n_sc != 1 + 2 * H:
-            raise ValueError("SCALARS must be log_sigma, then up and beat normal odds per horizon")
+        if F.SCALARS[F.RATE_COLS] != F.RATES or len(F.RATES) != 2 * H:
+            raise ValueError("SCALARS must start with log_sigma, then up and beat normal odds per horizon")
         self.n_h = H
         self.stem = nn.Sequential(
             nn.Conv1d(n_ch, d_model, kernel_size=5, padding=2),

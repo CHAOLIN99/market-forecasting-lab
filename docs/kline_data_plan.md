@@ -145,45 +145,55 @@ BAA10Y 1986, oil 1986 (FRED); dollar index 1996, gold futures 2000 (Yahoo).
 
 Screen of 2026-12-05 (`python -m kline_model.screen --out results/kline_screen`; full table in
 `results/kline_screen/screening.md`). Data: the download in section 6. 11 inputs x 4 outcome/horizon
-pairs = 44 tests on the 500 served tickers, 600,000 sampled training rows (through 2017) and 436,303
-validation rows (2018-2021). With no signal anywhere about 1.1 tests would pass by luck. The test
-period was not read. Context series use the previous trading day's value, except WTI oil, which uses
-the value 5 trading days back: on the download day FRED's oil series was 3 trading days behind the
-others, so a one-day lag would have read prices not yet published (`features.CONTEXT_LAG`).
+pairs = 44 tests on the 500 served tickers, every served training row (1,434,997, through 2017) and
+435,368 validation rows (2018-2021). With no signal anywhere about 1.1 tests would pass by luck. The
+test period was not read. Context series use the previous trading day's value, except WTI oil, which
+uses the value 5 trading days back: on the download day FRED's oil series was 3 trading days behind
+the others, so a one-day lag would have read prices not yet published (`features.CONTEXT_LAG`).
 
 **Placebos: 6 of 44 passed** (momentum on up 3m, beat 1m and beat 3m; VIX on beat 1m and 3m; the
 dollar on beat 1m), against about 1 expected. By this section's own rule the screen was too loose.
 Two causes fit the results. Momentum shifted 5 years back still describes the same stock (its long-run
 trait), so it can win without any timing information: on beat 3m the placebo gained more than the real
-input (17.4 vs 12.4 x1e-4). Market-wide series (VIX, the dollar) are one number per date, and over
+input (17.4 vs 12.2 x1e-4). Market-wide series (VIX, the dollar) are one number per date, and over
 4 validation years a slowly drifting series can win most month-block resamples whatever its timing.
 The rule was therefore tightened before anything was kept: **a test counts only if the input passes
-and its own placebo fails the same test** (`screen.counts`). This changed one outcome: momentum's beat
-3m pass no longer counts.
+and its own placebo fails the same test** (`screen.counts`).
+
+How the result was reached, in order (all on training and validation only):
+1. First run: 600,000 sampled training rows, oil lagged one day. Kept: momentum, volatility, S&P
+   trend, VIX, credit spread, oil (up); term spread (beat).
+2. Oil's lag corrected to 5 days. Momentum's joint-check margin went from just negative to just
+   positive (0.07 x1e-4); otherwise the same.
+3. With the inputs added to the model, the pool lost the days where oil's 12-month change can't be
+   computed (WTI closed below zero in April 2020), so the 600,000-row sample was drawn again. On the
+   new sample credit spread fell below 0.975 and volatility left the joint check. A pass that flips
+   when a different training sample is drawn is sampling noise, so the screen now fits on every
+   served training row (`--train-samples 0`, the default) and its result is final:
 
 | Input | Passed alone (placebo failed) | Kept after the joint check |
 |---|---|---|
-| mom_12_1 (12-month momentum) | up 1m | up (barely: leaving it out costs 0.07 x1e-4 on up 1m) |
-| log_sigma (volatility) | up 1m, up 3m | up (already a model input) |
+| mom_12_1 (12-month momentum) | up 1m | up (leaving it out costs 0.5-0.6 x1e-4) |
+| log_sigma (volatility) | up 1m, up 3m | no; stays a model input anyway (it scales every other input) |
 | spy_trend (S&P 500 12-month trend) | up 1m, up 3m | up |
 | vix | up 1m, up 3m | up (already a model input: the daily VIX channel) |
-| credit_spread (BAA10Y) | up 3m | up |
-| oil_12m (WTI, 12-month change) | up 3m | up |
+| oil_12m (WTI, 12-month change, 5 days back) | up 3m | up |
 | term_spread (10y - 3m Treasury) | beat 1m | beat |
+| credit_spread (BAA10Y) | none (up 3m win share 0.974) | no |
 | rev_5y_1y, small_vs_large, dollar_12m, gold_12m | none | no |
 
-So the model gains five scalar inputs: `mom_12_1`, `spy_trend`, `credit_spread`, `oil_12m` and
-`term_spread`, all from the stock's prices, SPY or FRED (no Yahoo-only series is kept, so serving needs
-no new licensed source).
+So the model gains four scalar inputs: `mom_12_1`, `spy_trend`, `oil_12m` and `term_spread`
+(`features.SCREENED`), from the stock's prices, SPY and FRED (no Yahoo-only series is kept, so serving
+needs no new licensed source). Re-running the screen with these inputs in the model gives the same list.
 
 Weaknesses to keep in mind when reading the full run:
-- Every kept "up" input except volatility is market-wide timing. Validation holds about 48 months of
-  one market path, and the placebo results show date-level series can pass by luck. The 2022+
-  honesty gate is the real check.
+- Three of the four kept "up" inputs are market-wide timing. Validation holds about 48 months of one
+  market path, and the placebo results show date-level series can pass by luck. The 2022+ honesty
+  gate is the real check.
 - oil_12m passed only for 3 months (win share 0.996), and 2020's oil crash and rebound fall inside
   validation.
-- mom_12_1 is kept on a margin of 0.07 x1e-4; its placebo passed on three other tests, so its
-  passes may reflect a lasting trait of each stock more than timing.
+- mom_12_1's placebo passed on three other tests, so its passes may reflect a lasting trait of each
+  stock more than timing.
 - The beat outcome is not served (decision 9); term_spread is kept for it on one horizon only.
 
 ## 8. Expectations

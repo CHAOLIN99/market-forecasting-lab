@@ -13,7 +13,7 @@ torch = pytest.importorskip("torch")
 from kline_model import dataset as D
 from kline_model import train as T
 from kline_model.model import KLineNet
-from tests.test_kline import market_and_vix, synthetic
+from tests.test_kline import market_and_context, synthetic
 
 CPU = torch.device("cpu")
 
@@ -21,8 +21,8 @@ CPU = torch.device("cpu")
 def small_pool() -> D.Pool:
     n = 4500
     frames = {"AAA": synthetic(n, 1), "BBB": synthetic(n, 2)}
-    m, vix = market_and_vix(n)
-    return D.build_pool(frames, m, vix, str(m.index[2500].date()), str(m.index[3500].date()))
+    m, ctx = market_and_context(n)
+    return D.build_pool(frames, m, ctx, str(m.index[2500].date()), str(m.index[3500].date()))
 
 
 def args(**kw) -> argparse.Namespace:
