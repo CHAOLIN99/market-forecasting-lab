@@ -1,7 +1,7 @@
 """
 Live next-day forecasts from the saved Tier-3 models + stacking ensemble.
 
-Rebuilds the exact training feature frame (data_pipeline.build_supervised_frame)
+Rebuilds the exact training feature frame (data_pipeline.build_feature_frame)
 on freshly downloaded prices, then applies the saved scaler and models to the
 latest row. Backtest stats come from results/charts_data.json.
 """
@@ -20,7 +20,7 @@ import pandas as pd
 import yfinance as yf
 
 from config import RESULTS_DIR, SAVED_MODELS_DIR, TICKERS, TIER3_NAMES
-from data_pipeline import add_technical_features, clean_ohlcv, feature_columns, load_fred_features, merge_macro
+from data_pipeline import build_feature_frame, clean_ohlcv, feature_columns, load_fred_features
 
 PRICE_TTL_S = 15 * 60
 MACRO_TTL_S = 6 * 60 * 60
@@ -122,7 +122,7 @@ def predict_next(ticker: str) -> Dict[str, Any]:
     models = _models(ticker)
     scaler = models["scaler"]
 
-    frame = merge_macro(add_technical_features(ohlcv), _macro())
+    frame = build_feature_frame(ohlcv, _macro())
     feature_cols = feature_columns(frame)
     frame = frame.replace([np.inf, -np.inf], np.nan).dropna(subset=feature_cols)
     if frame.empty:

@@ -8,6 +8,7 @@ import os
 import posixpath
 import socketserver
 import sys
+import traceback
 import webbrowser
 from functools import partial
 from urllib.parse import unquote, urlsplit
@@ -27,15 +28,14 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
-    def log_message(self, fmt: str, *args) -> None:
-        return
-
     def list_directory(self, path):
         self.send_error(404)
         return None
 
     def do_GET(self) -> None:
-        host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
+        host = self.headers.get("Host") or ""
+        # strip the port; a bracketed IPv6 host such as "[::1]:8000" keeps its brackets
+        host = host[: host.index("]") + 1] if host.startswith("[") and "]" in host else host.rsplit(":", 1)[0]
         if self._loopback_only and host not in LOOPBACK_HOSTS:
             # Blocks DNS-rebinding: a malicious site resolving its own hostname to 127.0.0.1.
             return self._send_json(403, {"error": "Forbidden host"})
@@ -77,8 +77,9 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
                 import predict_service
 
                 return self._send_json(200, predict_service.predict_next(ticker))
-            except Exception as e:
-                return self._send_json(500, {"error": f"{type(e).__name__}: {e}"})
+            except Exception:
+                traceback.print_exc(file=sys.stderr)
+                return self._send_json(500, {"error": "Prediction failed; see the server log."})
         return self._send_json(404, {"error": "Unknown API route"})
 
 

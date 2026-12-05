@@ -265,7 +265,8 @@ const initControls = (abortSignal) => {
     const target = map[e.key];
     if (!target) return;
     if (target === "ticker") {
-      const sym = _state.activeTicker || _state.data?.tickers?.[0] || "NVDA";
+      const sym = _state.activeTicker || _state.data?.tickers?.[0];
+      if (!sym) return;
       location.hash = `#/ticker/${sym}`;
     } else {
       location.hash = `#/${target}`;
@@ -302,7 +303,7 @@ const showPage = (name) => {
 };
 
 const routeToHash = (name, params = {}) => {
-  if (name === "ticker") return `#/ticker/${params.symbol || _state.activeTicker || "NVDA"}`;
+  if (name === "ticker") return `#/ticker/${params.symbol || _state.activeTicker || _state.data?.tickers?.[0] || ""}`;
   return `#/${name}`;
 };
 
@@ -404,7 +405,7 @@ const renderOverview = () => {
   }
   renderRmseChart({ canvas: dom.rmseChart, rows: rmseRows, resetButton: dom.resetRmseZoom });
 
-  const heatModels = (data._meta.allModels || []).filter((m) => m !== "Naive").slice(0, 14);
+  const heatModels = (data._meta.allModels || []).filter((m) => m !== "Naive");
   const lookup = {};
   for (const t of data.tickers) lookup[t] = data.data[t].metrics || {};
   renderDirectionalHeatmap({ host: dom.dirHeatmap, tickers: data.tickers, models: heatModels, metricsLookup: lookup });
@@ -647,7 +648,7 @@ const boot = async () => {
 
       setState({ data: d, activeTicker: initialTicker, activeModels: initialModels });
 
-      dom.generatedAt.textContent = d.generated_at ? `Generated ${d.generated_at}` : "Offline data";
+      dom.generatedAt.textContent = d.generated_at ? `Generated ${d.generated_at}` : "Generated: unknown";
       dom.skeleton.hidden = true;
       dom.appRoot.hidden = false;
       if (!location.hash) location.hash = "#/overview";

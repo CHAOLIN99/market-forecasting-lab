@@ -10,7 +10,6 @@ from pmdarima import auto_arima
 from statsmodels.tsa.holtwinters import ExponentialSmoothing
 from statsmodels.tsa.stattools import adfuller, kpss
 
-warnings.filterwarnings("ignore")
 
 
 def adf_kpss_summary(series: pd.Series) -> dict:
@@ -46,7 +45,8 @@ def fit_predict_holt_winters(train_close: pd.Series, test_index: pd.DatetimeInde
             return pd.Series(hw.forecast(steps=len(test_index)), index=test_index)
         except Exception:
             continue
-    return pd.Series(train_close.iloc[-1], index=test_index)
+    # both specifications failed: report no forecast rather than a flat line labelled Holt-Winters
+    return pd.Series(np.nan, index=test_index, dtype=float)
 
 
 def fit_predict_arima(train_close: pd.Series, test_index: pd.DatetimeIndex) -> pd.Series:

@@ -10,7 +10,6 @@ import argparse
 import gc
 import json
 import sys
-import warnings
 from typing import Any, Dict, List, Optional, Tuple
 
 import joblib
@@ -25,7 +24,6 @@ import shap
 import torch
 from tqdm import tqdm
 
-warnings.filterwarnings("ignore")
 
 from config import (
     BOOTSTRAP_N,
@@ -48,7 +46,6 @@ from data_pipeline import (
     download_yahoo,
     fit_save_scaler,
     load_fred_features,
-    prepare_univariate_series,
     set_seeds,
     train_test_split_df,
     validate_price_df,
@@ -57,6 +54,7 @@ from evaluate import (
     bootstrap_metric,
     feature_importance_from_model,
     full_metrics_block,
+    next_day_forecast,
     rmse_over_mean,
     strategy_log_returns_from_prices,
     write_dashboard_data,
@@ -132,7 +130,7 @@ def run_ticker(
     ohlcv = clean_ohlcv(raw)
     validate_price_df(ohlcv)
 
-    sup, feature_cols = build_supervised_frame(ticker, ohlcv, macro)
+    sup, feature_cols = build_supervised_frame(ohlcv, macro)
     train_df, test_df = train_test_split_df(sup, ticker)
     train_df = train_df.dropna(subset=feature_cols)
     test_df = test_df.dropna(subset=feature_cols)
@@ -150,8 +148,8 @@ def run_ticker(
     X_train_s = scaler.transform(X_train)
     X_test_s = scaler.transform(X_test)
 
-    train_close = prepare_univariate_series(ohlcv[ohlcv.index <= TRAIN_END])
-    test_close = prepare_univariate_series(ohlcv[ohlcv.index >= TEST_START])
+    train_close = ohlcv.loc[ohlcv.index <= TRAIN_END, "Close"].astype(float)
+    test_close = ohlcv.loc[ohlcv.index >= TEST_START, "Close"].astype(float)
 
     idx_test = test_df.index
     close_at_t = close.reindex(idx_test).values.astype(float)
@@ -159,8 +157,10 @@ def run_ticker(
     bench_rets = log_returns_from_prices(bench_close).shift(-1).reindex(idx_test).values
 
     # --- Baselines ---
+    # The univariate models forecast one price path from the end of training; path[d] forecasts
+    # close[d]. Each test row t is scored against close[t+1], so it takes the path's next-day value.
     def _align(s: pd.Series) -> np.ndarray:
-        return s.reindex(idx_test).ffill().bfill().values.astype(float)
+        return next_day_forecast(s, idx_test)
 
     pred_naive = close_at_t.copy()
     pred_bh = _align(ts_mod.buy_hold_forecast(train_close, test_close.index))
@@ -274,6 +274,10 @@ def run_ticker(
         "n_train": len(train_df),
         "n_test": len(test_df),
         "voting_top3": top3,
+        # the first TimeSeriesSplit block has no out-of-fold predictions; ensembles are fit on the rest
+        "ensemble_fit_rows": int(ens_mod.oof_rows(X_oof).sum()),
+        # the estimator class that actually ran under each name (MARS falls back to Ridge without pyearth)
+        "estimators": {n: type(m).__name__ for n, m in models_save.items()},
         "deep_learning": dl_meta,
         "adf_kpss": ts_mod.adf_kpss_summary(log_returns_from_prices(train_close).dropna()),
     }

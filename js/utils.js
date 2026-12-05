@@ -41,12 +41,6 @@ const formatNum = (v, digits = 3) => {
   return Number(v).toFixed(digits);
 };
 
-const parseISODate = (s) => {
-  if (!s) return null;
-  const t = Date.parse(s);
-  return Number.isFinite(t) ? t : null;
-};
-
 const parseRoute = (hash) => {
   const parts = (hash || "").replace(/^#/, "").split("/").filter(Boolean);
   if (parts.length === 0) return { name: "overview", params: {} };

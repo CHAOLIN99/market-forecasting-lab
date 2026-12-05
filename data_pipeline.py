@@ -8,7 +8,6 @@ from __future__ import annotations
 import io
 import urllib.error
 import urllib.request
-import warnings
 from pathlib import Path
 from typing import Optional, Tuple
 
@@ -27,8 +26,6 @@ from config import (
     TRAIN_END,
     YF_END,
 )
-
-warnings.filterwarnings("ignore", category=FutureWarning)
 
 
 def _ensure_dirs() -> None:
@@ -238,14 +235,17 @@ def merge_macro(df: pd.DataFrame, macro: pd.DataFrame) -> pd.DataFrame:
     return out.ffill(limit=5)
 
 
+def build_feature_frame(ohlcv: pd.DataFrame, macro: pd.DataFrame) -> pd.DataFrame:
+    """Technical + macro features. The single source for training and live inference."""
+    return merge_macro(add_technical_features(ohlcv), macro)
+
+
 def build_supervised_frame(
-    ticker: str,
     ohlcv: pd.DataFrame,
     macro: pd.DataFrame,
 ) -> Tuple[pd.DataFrame, list[str]]:
     """Returns frame with targets and feature list for ML."""
-    base = add_technical_features(ohlcv)
-    full = merge_macro(base, macro)
+    full = build_feature_frame(ohlcv, macro)
     c = ohlcv["Close"].astype(float)
     full["y_reg"] = np.log(c.shift(-1) / c)
     full["y_class"] = np.sign(c.shift(-5) - c)
@@ -274,13 +274,6 @@ def fit_save_scaler(
     scaler.fit(X_train)
     joblib.dump(scaler, SAVED_MODELS_DIR / f"scaler_{ticker}.pkl")
     return scaler
-
-
-def prepare_univariate_series(
-    df: pd.DataFrame,
-) -> pd.Series:
-    """Adj Close series (column 'Close' when auto_adjust=True)."""
-    return df["Close"].astype(float).copy()
 
 
 def set_seeds() -> None:

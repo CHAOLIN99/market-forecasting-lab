@@ -13,7 +13,6 @@ import argparse
 import json
 import sys
 import time
-import warnings
 from dataclasses import asdict, replace
 from typing import Any, Dict, List
 
@@ -21,7 +20,7 @@ import numpy as np
 import pandas as pd
 from sklearn.preprocessing import MinMaxScaler
 
-from config import LOOKBACK, RESULTS_DIR, TICKERS, YF_END
+from config import FRED_SERIES, LOOKBACK, RESULTS_DIR, TICKERS, YF_END
 from data_pipeline import (
     build_supervised_frame,
     clean_ohlcv,
@@ -32,9 +31,8 @@ from data_pipeline import (
 from evaluate import rmse_over_mean
 from models import deep_learning as dl
 
-warnings.filterwarnings("ignore")
 
-MACRO_COLS = {"FEDFUNDS", "T10Y2Y", "VIXCLS", "UNRATE", "DGS10", "CPIAUCSL_yoy"}
+MACRO_COLS = (set(FRED_SERIES) - {"CPIAUCSL"}) | {"CPIAUCSL_yoy"}  # CPI enters as year-over-year change
 
 FEATURE_SETS = {
     "returns": lambda cols: [c for c in cols if c.startswith("ret_")],
@@ -79,7 +77,7 @@ GRIDS: Dict[str, List[Dict[str, Any]]] = {
 def load_frame(ticker: str, macro: pd.DataFrame):
     raw, _ = download_yahoo(ticker, start_date=TICKERS[ticker])
     ohlcv = clean_ohlcv(raw)
-    sup, cols = build_supervised_frame(ticker, ohlcv, macro)
+    sup, cols = build_supervised_frame(ohlcv, macro)
     train, test = train_test_split_df(sup, ticker)
     train, test = train.dropna(subset=cols), test.dropna(subset=cols)
     close = ohlcv["Close"].astype(float)

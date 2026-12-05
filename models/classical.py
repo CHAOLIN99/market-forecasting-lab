@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import sys
-import warnings
 from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
@@ -14,9 +13,8 @@ from sklearn.ensemble import RandomForestRegressor, HistGradientBoostingRegresso
 from sklearn.svm import SVR
 from lightgbm import LGBMRegressor
 
-from config import TIER3_NAMES
+from config import RANDOM_SEED, TIER3_NAMES
 
-warnings.filterwarnings("ignore")
 
 # XGBoost wheels can segfault on Python 3.14+ with some real matrices (C extension issue).
 # Use sklearn's histogram booster as a drop-in fallback with similar inductive bias.
@@ -43,9 +41,13 @@ def _ts_cv_predict(
     n_splits: int = 5,
     max_train_rows: Optional[int] = None,
 ) -> np.ndarray:
-    """Out-of-fold predictions on train for stacking."""
+    """
+    Out-of-fold predictions on train for stacking. TimeSeriesSplit never validates the first block
+    of rows, so those rows have no out-of-fold prediction and are NaN (not 0): consumers must use
+    only the finite rows.
+    """
     tscv = TimeSeriesSplit(n_splits=n_splits)
-    oof = np.zeros(len(y))
+    oof = np.full(len(y), np.nan)
     for train_idx, val_idx in tscv.split(X):
         tr_x, tr_y = X[train_idx], y[train_idx]
         if max_train_rows:
@@ -69,10 +71,10 @@ def train_sklearn_with_oof(
 
     def factory():
         if name == "Ridge":
-            return Ridge(alpha=1.0, random_state=42)
+            return Ridge(alpha=1.0, random_state=RANDOM_SEED)
         if name == "MARS":
             if not HAS_MARS:
-                return Ridge(alpha=1.0, random_state=42)
+                return Ridge(alpha=1.0, random_state=RANDOM_SEED)
             return Earth(max_degree=1, penalty=3.0)
         if name == "RandomForest":
             return RandomForestRegressor(
@@ -80,7 +82,7 @@ def train_sklearn_with_oof(
                 max_depth=8,
                 min_samples_leaf=50,
                 n_jobs=1,
-                random_state=42,
+                random_state=RANDOM_SEED,
             )
         if name == "SVR":
             return SVR(kernel="rbf", C=100.0, epsilon=0.01, gamma="scale")
@@ -88,7 +90,7 @@ def train_sklearn_with_oof(
             return MLPRegressor(
                 hidden_layer_sizes=(64, 32),
                 early_stopping=True,
-                random_state=42,
+                random_state=RANDOM_SEED,
                 max_iter=500,
             )
         if name == "XGBoost":
@@ -97,14 +99,14 @@ def train_sklearn_with_oof(
                     max_iter=500,
                     max_depth=4,
                     learning_rate=0.05,
-                    random_state=42,
+                    random_state=RANDOM_SEED,
                 )
             return XGBRegressor(
                 n_estimators=500,
                 max_depth=4,
                 tree_method="hist",
                 device="cpu",
-                random_state=42,
+                random_state=RANDOM_SEED,
                 n_jobs=1,
             )
         if name == "LightGBM":
@@ -112,7 +114,7 @@ def train_sklearn_with_oof(
                 n_estimators=500,
                 max_depth=4,
                 num_leaves=31,
-                random_state=42,
+                random_state=RANDOM_SEED,
                 n_jobs=1,
                 verbose=-1,
             )

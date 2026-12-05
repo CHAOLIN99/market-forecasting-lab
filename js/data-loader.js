@@ -52,7 +52,6 @@ const preprocessData = (root) => {
     data: {},
     _meta: {
       tickers: root.tickers.slice(),
-      generatedAtTs: parseISODate(root.generated_at),
       allModels: [],
       perTicker: {},
     },
@@ -86,7 +85,6 @@ const preprocessData = (root) => {
       actual,
       predictions,
       equity, // derived
-      strategy_log_returns: logRets,
       metrics: src.metrics || {},
       regime: Array.isArray(src.regime) ? src.regime.slice() : null,
       regime_names: Array.isArray(src.regime_names) ? src.regime_names.slice() : null,

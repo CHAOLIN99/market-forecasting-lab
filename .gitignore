@@ -27,3 +27,9 @@ env/
 
 # Slurm job logs
 slurm_logs/
+
+# oh-my-claudecode state
+.omc/
+
+# Training-universe price cache (re-create with: python -m kline_model.data)
+data/universe/

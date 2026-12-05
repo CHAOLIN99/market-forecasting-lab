@@ -1,0 +1,10 @@
+# Runtime dependencies for the K-line analyzer API (api/). The research pipeline uses ../requirements.txt.
+fastapi>=0.115
+uvicorn[standard]>=0.30
+pandas>=2.2
+numpy>=1.26
+yfinance>=0.2.54
+httpx>=0.27
+onnxruntime>=1.18   # runs the trained K-line model (no torch needed)
+# tests
+pytest>=8.0

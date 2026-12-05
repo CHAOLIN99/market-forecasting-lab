@@ -36,7 +36,6 @@ const MODEL_DASHES = Object.freeze({
 
 const TIER_COLORS = Object.freeze({
   baseline: "#8a8a86",
-  classical: "#185FA5",
   ml: "#1D9E75",
   dl: "#d33682",
   ensemble: "#111827",

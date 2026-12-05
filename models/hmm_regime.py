@@ -7,7 +7,7 @@ import pandas as pd
 from hmmlearn.hmm import GaussianHMM
 from sklearn.preprocessing import StandardScaler
 
-from config import TRAIN_END
+from config import RANDOM_SEED, TRAIN_END
 
 REGIME_NAMES = ["bull", "bear", "volatile", "sideways"]
 
@@ -21,15 +21,17 @@ def _hmm_features(ohlcv: pd.DataFrame) -> pd.DataFrame:
 def _fit_hmm(X: np.ndarray):
     sc = StandardScaler()
     Xs = sc.fit_transform(X)
-    hmm = GaussianHMM(n_components=4, covariance_type="diag", n_iter=200, random_state=42)
+    hmm = GaussianHMM(n_components=4, covariance_type="diag", n_iter=200, random_state=RANDOM_SEED)
     hmm.fit(Xs)
     return sc, hmm, hmm.predict(Xs)
 
 
 def fit_predict_hmm_price(train_ohlcv: pd.DataFrame, test_ohlcv: pd.DataFrame) -> pd.Series:
     """
-    Recursive forecast: each test day, classify the regime from the previous forecast return and the
-    observed volume change, then step the price forward by that regime's mean training log return.
+    Recursive forecast: for each test day d, classify the regime from the previous forecast return and
+    the volume change observed up to the day before d, then step the price forward by that regime's
+    mean training log return. The value at d forecasts close[d]; it never uses day d's own volume,
+    which is not known when the forecast for d is made.
     """
     X = _hmm_features(train_ohlcv)
     if len(X) < 100:
@@ -44,13 +46,14 @@ def fit_predict_hmm_price(train_ohlcv: pd.DataFrame, test_ohlcv: pd.DataFrame) -
 
     volume = pd.concat([train_ohlcv, test_ohlcv]).sort_index()["Volume"].astype(float)
     vol_change = volume.pct_change().fillna(0.0).replace([np.inf, -np.inf], 0.0)
+    vol_known = vol_change.shift(1).fillna(0.0)  # as of the previous trading day
     close = train_ohlcv["Close"].astype(float)
     price, prev_price = float(close.iloc[-1]), float(close.iloc[-2])
 
     preds = []
     for dt in test_ohlcv.index:
         log_ret = np.log(price / prev_price) if prev_price > 0 else 0.0
-        state = int(hmm.predict(sc.transform([[log_ret, vol_change.loc[dt]]]))[0])
+        state = int(hmm.predict(sc.transform([[log_ret, vol_known.loc[dt]]]))[0])
         prev_price, price = price, price * float(np.exp(regime_mu[state]))
         preds.append(price)
     return pd.Series(preds, index=test_ohlcv.index)

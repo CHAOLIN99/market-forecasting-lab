@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 from scipy.stats import spearmanr
 from sklearn.metrics import (
     accuracy_score,
@@ -21,7 +22,21 @@ from sklearn.metrics import (
     roc_auc_score,
 )
 
-from config import BOOTSTRAP_N, TRANSACTION_COST
+from config import BOOTSTRAP_N, RANDOM_SEED, TRANSACTION_COST
+
+
+def next_day_forecast(path: pd.Series, rows: pd.DatetimeIndex) -> np.ndarray:
+    """
+    Align a forecast path with the rows it is scored on.
+
+    `path` is indexed by the trading day whose close it forecasts (path[d] forecasts close[d]),
+    covering every trading day of the test period. Row t is scored against close[t+1], so it gets
+    the path value for the next trading day. Rows without one become NaN; nothing is filled.
+    """
+    missing = rows.difference(path.index)
+    if len(missing):
+        raise ValueError(f"forecast path is missing {len(missing)} scored dates, e.g. {missing[0].date()}")
+    return path.shift(-1).reindex(rows).to_numpy(dtype=float)
 
 
 def rmse_over_mean(y_true: np.ndarray, y_pred: np.ndarray) -> float:
@@ -53,7 +68,7 @@ def bootstrap_metric(
     y_pred: np.ndarray,
     stat_fn,
     n_boot: int = BOOTSTRAP_N,
-    seed: int = 42,
+    seed: int = RANDOM_SEED,
 ) -> Tuple[float, float, float]:
     rng = np.random.default_rng(seed)
     n = len(y_true)

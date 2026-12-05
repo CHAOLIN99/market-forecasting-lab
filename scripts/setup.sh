@@ -8,6 +8,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 uv venv --python 3.12
 uv pip install -r requirements.txt
 .venv/bin/python fetch_data.py
+.venv/bin/python -m kline_model.data   # K-line model universe (data/universe/)
 mkdir -p slurm_logs
 
-echo "Setup done. Submit with: sbatch scripts/sbatch_train.sh"
+echo "Setup done. Submit with: sbatch scripts/sbatch_train.sh  or  sbatch scripts/sbatch_kline.sh"

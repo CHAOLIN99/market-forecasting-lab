@@ -1,6 +1,111 @@
-# Stock Prediction Dashboard
+# Candle Compass: K-line analyzer for new investors
 
-End-to-end, reproducible next-day price prediction for **META, NVDA, AMD, MSFT, QCOM** (and an `^GSPC` benchmark), with an offline browser dashboard. Training runs on the BYU supercomputer (Slurm, see [section 2b](#2b-training-on-the-supercomputer)); the dashboard and prediction server run locally. No paid services, no build step.
+An interactive website (React + FastAPI). Pick any stock or fund and it shows:
+
+- **Up % / Down % forecast** from a deep-learning model trained on many stocks. It is shown only for horizons where the model beat the stock's normal odds on untouched test data; otherwise the site shows the normal odds and explains why.
+- **Candlestick (K-line) chart** with moving averages, Bollinger bands, RSI, volume, and marked candlestick patterns.
+- **Up-or-down odds** for 1 week, 1 month and 3 months, from the 50 past moments whose last 40 days looked most like today. These are always shown next to the stock's **normal odds** (how often it rose over that period across its whole history) and a **likely range**.
+- **Track record:** a walk-forward check over the last 3 years, using only data available at each date. It tells the user whether the odds beat the normal odds. Usually they don't, and the site says so.
+- **Plain-English readings** of trend, momentum, volatility and volume, with hover definitions for every term.
+- **Risk:** volatility, worst fall from a peak, beta, and "$1,000 invested" compared with the S&P 500.
+- **Pattern check:** how often each candlestick pattern was actually followed by a rise on that stock.
+- **My list together:** correlation and diversification across the user's watchlist, which is saved in the browser.
+
+The original research pipeline (per-ticker next-day forecasting, below from section 1 on) is unchanged. The deep-learning up/down model is described in [Up/down model](#updown-model-deep-learning).
+
+### Run it (development)
+
+```bash
+uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -r api/requirements.txt
+.venv/bin/uvicorn api.main:app --reload --port 8000     # API on :8000
+cd web && npm install && npm run dev                     # site on http://localhost:5173 (proxies /api)
+```
+
+Tests: `.venv/bin/python -m pytest tests`. They run offline with synthetic prices and include a check that the odds at a date don't change when later prices change.
+
+### Run it (production)
+
+```bash
+cd web && npm ci && npm run build && cd ..
+PRICE_PROVIDER=tiingo TIINGO_API_KEY=... TRUST_PROXY=1 \
+  .venv/bin/uvicorn api.main:app --host 0.0.0.0 --port 8000
+```
+
+FastAPI serves the built site from `web/dist` and the API under `/api`.
+
+| Variable | Purpose |
+| --- | --- |
+| `PRICE_PROVIDER` | `yfinance` (default; development and personal use only) or `tiingo` (licensed; needed for a public site) |
+| `TIINGO_API_KEY` | Required with `tiingo` |
+| `RATE_LIMIT_PER_MIN` | Per-IP limit on `/api/*` (default 60). In-memory, so it applies per worker process |
+| `TRUST_PROXY` | `1` to take the client IP from `X-Forwarded-For` when behind a reverse proxy |
+| `ALLOWED_ORIGINS` | Comma-separated CORS origins, only needed if the site and API are on different origins |
+
+**Data licensing:** Yahoo's terms don't allow redistributing its data on a public website. Use a provider whose plan covers display to the public (Tiingo is wired in, and `api/providers.py` shows how to add another) before launching.
+
+### API
+
+| Route | Returns |
+| --- | --- |
+| `GET /api/search?q=apple` | Matching stocks and ETFs |
+| `GET /api/analyze/{ticker}` | Bars, indicators, patterns, normal and similar-chart odds, track record, readings, risk |
+| `GET /api/compare?tickers=A,B,C` | Correlation matrix and diversification numbers for 2–10 tickers |
+| `GET /api/docs` | Interactive API docs |
+
+Analyses are cached for 15 minutes per ticker.
+
+### Up/down model (deep learning)
+
+`kline_model/` trains one model on many stocks and funds (`kline_model/universe.txt`, ~180 tickers). For 1 week, 1 month and 3 months ahead it gives:
+
+- **Up % and Down %**, which always add to 100%, calibrated so that "60%" means about 60% of such cases went up;
+- a **likely range** (10th–90th percentile return), scaled so 8 in 10 outcomes fall inside it;
+- **next-month volatility** (how bumpy the next month is likely to be).
+
+**Inputs** (`kline_model/features.py`, used for both training and serving): the last 60 daily candles as scale-free channels (return, gap, wicks, body, volume, distance from the 50/200-day averages), the S&P 500's daily move, the VIX, the stock's volatility, and its normal odds over the last 10 years. Every value at day t uses only data up to day t's close.
+
+**Model** (`kline_model/model.py`): convolutions over the candles, then a small Transformer, then three heads. The up/down head is `logit(normal odds) + learned adjustment`, and the adjustment starts at zero, so an untrained model predicts exactly the normal odds.
+
+**Splits** (`kline_model/dataset.py`): train through 2017, validation 2018–2021 (early stopping and calibration), test 2022–today, used once. A sample belongs to a period only if its 3-month outcome also finishes inside that period.
+
+**Calibration** (`kline_model/evaluate.py`): `p = sigmoid(prior + a·(model − prior))`. Only the strength `a` is fitted, on validation. With no intercept, the validation years' market mood can't leak into the odds, and a model without signal falls back to the normal odds (`a → 0`).
+
+**Honesty gate:** for each horizon, the site shows the model's odds only if, on the test period, all four checks pass:
+
+1. The Brier score beats the stock's normal odds.
+2. The log loss beats the stock's normal odds.
+3. The expected calibration error is at most 0.03.
+4. The model beats the normal odds in at least 97.5% of block-bootstrap resamples. Whole runs of months are resampled together (1 month for 1w, 3 for 1m, 6 for 3m), because overlapping outcomes make neighbouring months move together.
+
+Otherwise the site shows the normal odds and explains why. The likely range is shown only if its test coverage is 74–86%. The volatility forecast is shown only if it beats both "same as the past year" and a constant typical ratio by at least 5%, in at least 97.5% of month-block resamples. VIX enters the model with a one-day lag, so serving uses exactly the inputs training saw.
+
+**Coverage:** model odds are shown only for tickers the model was trained and tested on (`meta.json` → `data.tickers`). The test results say nothing about small caps or leveraged ETFs, so other tickers get the similar-chart odds and a note instead.
+
+```bash
+python -m kline_model.data                 # cache prices (SPY + universe) and VIX in data/universe/; needs internet
+python -m kline_model.train                # full run; writes saved_models/kline/{model.onnx, meta.json, report.md}
+python -m kline_model.train --limit 40 --epochs 3 --epoch-samples 60000 --out /tmp/kline_smoke   # quick check; never into saved_models
+```
+
+On the cluster, run `bash scripts/setup.sh` on the login node (it also caches the universe), then `sbatch scripts/sbatch_kline.sh`. Extra arguments are passed to `train.py`. Commit `saved_models/kline/` afterwards. The API loads it automatically (or from `KLINE_MODEL_DIR`) and runs it with onnxruntime, with no PyTorch on the web server.
+
+Read `saved_models/kline/report.md` before trusting anything. It lists, per horizon:
+
+- the test Brier and log loss next to the normal odds and a logistic-regression baseline
+- the calibration table ("when the model said 55–60%, X% went up")
+- the range coverage and volatility accuracy
+
+**Known limits:**
+
+- The universe is today's survivors, which biases the model toward "up". With Tiingo you can add delisted tickers.
+- Nearby test samples overlap (3-month outcomes and stocks on the same day move together), which is why the gate resamples whole months.
+- A small local run (40 tickers, 3 epochs) did not pass the gate on any horizon. The volatility forecast did beat the naive guess.
+
+---
+
+# Research pipeline: next-day stock prediction
+
+End-to-end, reproducible next-day price prediction for **META, NVDA, AMD, MSFT, QCOM** (and an `^GSPC` benchmark), with an offline browser dashboard. Training runs on the BYU supercomputer (Slurm, see [section 2b](#2b-training-on-the-supercomputer)); the dashboard and prediction server run locally.
 
 ---
 
@@ -151,10 +256,11 @@ Prices are cached for 15 minutes and macro data for 6 hours, so the first reques
 
 - **Baselines (Tier 0):** Naive (tomorrow = today's close), Buy & Hold, SMA 50/200 cross
 - **Classical (Tier 1–2):** Holt–Winters, ARIMA on log returns
+- Buy & Hold, SMA cross, Holt–Winters, ARIMA and the HMM forecast one price path from the end of training (never updated with test data). Each test day is scored against the next day's close using the path's forecast for that day (`evaluate.next_day_forecast`). They are multi-step forecasts, so they are not a like-for-like comparison with the one-step ML models.
 - **Multivariate ML (Tier 3):** Ridge, MARS, RandomForest, SVR (fit on the most recent 2,000 rows), MLP, XGBoost, LightGBM. Each predicts the next-day log return from the 35 features below, with out-of-fold predictions from a 5-split `TimeSeriesSplit`. `pyearth` doesn't install on Python 3.12, so **MARS falls back to Ridge** and its results match Ridge's.
 - **Deep learning (Tier 4):** RNN, LSTM-A, LSTM-B, BiLSTM (PyTorch; CUDA, then MPS, then CPU). Each predicts the next-day log return from a 7-day window of the same 35 scaled features as Tier 3, one step ahead from observed data. Early stopping uses the last 15% of the training period as a chronological validation set and restores the best weights.
 - **HMM:** `GaussianHMM` regime labels + regime-conditional next-day forecast
-- **Ensembles (Tier 5):** weighted voting (top-3 by OOF RMSE), stacking (Ridge meta-learner)
+- **Ensembles (Tier 5):** weighted voting (top-3 by OOF RMSE), stacking (Ridge meta-learner). Both are fit only on training rows that have real out-of-fold predictions; the first `TimeSeriesSplit` block never appears in a validation fold, so it is excluded (`ensemble_fit_rows` in `meta_<ticker>.json`)
 
 ### Features
 
