@@ -1,12 +1,12 @@
 # K-line model v3: data plan and relationship map
 
-Status: **DRAFT, decisions 1-5 made; awaiting final approval.** Nothing in this plan is downloaded or trained until the owner approves it.
+Status: **APPROVED 2026-12-05** (decisions 1-10). Work follows section 14 one step at a time, with an owner check-in after each.
 Drafted 2026-12-05.
 
 ## 1. Goal
 
-Give a beginner calibrated odds that a stock they pick will be higher or lower **one month from now**,
-using a broad view of the US market and economy, and beat that stock's normal odds on data the model
+Give a beginner calibrated odds that a stock they pick will be higher or lower **one month from now**
+(main horizon; 3 months is also predicted), using a broad view of the US market and economy, and beat that stock's normal odds on data the model
 never saw. If it can't, the site keeps showing the normal odds (the honesty gate is unchanged).
 
 ## 2. Decisions made so far (owner, 2026-12-05)
@@ -15,7 +15,7 @@ never saw. If it can't, the site keeps showing the normal odds (the honesty gate
 |---|---|
 | History the model reads | About **5 years** per stock |
 | What it predicts | Up/down odds for **1 month and 3 months**; 1 week is dropped |
-| Training examples | All S&P 500, Russell 1000 and Dow members, plus broad, sector and other ETFs |
+| Training examples | All S&P 500 and Dow members, plus broad, sector and other ETFs (Russell 1000 dropped, decision 8) |
 | Rule for every input | Must pass the three filters in section 5, or it stays out |
 | Second outcome | Add "beats the S&P 500" odds next to up/down (section 12) |
 | Training | None until this plan is approved |
@@ -56,7 +56,7 @@ pass the test in section 5; nothing here is accepted yet.
 | Past 3-5 years' return | Long-run winners tend to fall back | De Bondt & Thaler (1985), long-term reversal | Prices, needs the 5-year view | Candidate (strong) |
 | Daily chart shape (60 candles) | Recent price patterns carry information about the next month | Jiang, Kelly & Xiu (2023): a neural net on chart images predicted 5/20/60-day direction out of sample | Already used | Kept; retested |
 | Own volatility | Riskier stocks behave differently | Ang, Hodrick, Xing & Zhang (2006), idiosyncratic volatility | Already used | Kept; retested |
-| Sector ETF vs market, past 12 months | Whole sectors trend | Moskowitz & Grinblatt (1999), industry momentum | Sector ETFs (cached) + a sector label per stock | Candidate |
+| Sector ETF vs market, past 12 months | Whole sectors trend | Moskowitz & Grinblatt (1999), industry momentum | Sector ETFs + a sector label per stock, **as of each date** | **Excluded for v3** (decision 6): XLRE starts 2015 and XLC 2018, so two sectors miss most of the training period; and today's sector label applied to 2005 is look-ahead (the 2018 GICS change moved large companies into Communication Services). Could return later with a dated sector source |
 
 ### Market and economy (same value for every stock on a day)
 
@@ -67,9 +67,9 @@ pass the test in section 5; nothing here is accepted yet.
 | Yield curve: 10-year minus 3-month Treasury | Inversions come before recessions and weak markets | Fama & French (1989); Estrella & Mishkin (1998) | FRED DGS10, DGS3MO, daily from 1981; lag 1 day | Candidate |
 | Credit spread: Moody's Baa minus 10-year Treasury | Rising spreads signal financial stress | Fama & French (1989); Gilchrist & Zakrajšek (2012) | FRED BAA10Y (daily, 1986+; verify availability). Not ICE BofA: FRED keeps only 3 years of it since April 2026 | Candidate |
 | Small caps vs large caps (IWM vs SPY) | Risk appetite | Weak, mostly descriptive | ETFs, cached | Test; low expectation |
-| US dollar (broad index) | Global money flows, exporters' earnings | Weak market-wide; sector-specific | ICE dollar index DX-Y.NYB (Yahoo, long history); FRED DTWEXBGS starts only in 2006 | Test; low expectation (owner: keep, 2026-12-05) |
+| US dollar (broad index) | Global money flows, exporters' earnings | Weak market-wide; sector-specific | ICE dollar index DX-Y.NYB (Yahoo, long history); FRED DTWEXBGS starts only in 2006. Yahoo-only: if it passes screening, serving needs a licensed source | Test; low expectation (owner: keep, 2026-12-05) |
 | Oil | Energy costs, inflation | Driesprong, Jacobsen & Maat (2008), but contested | FRED DCOILWTICO or USO | Test; low expectation (owner: keep, 2026-12-05) |
-| Gold | Inflation and fear hedge | Weak and inconsistent for stock returns | Gold futures GC=F (Yahoo, from ~2000); GLD starts only in late 2004 | Test; low expectation (owner: keep, 2026-12-05) |
+| Gold | Inflation and fear hedge | Weak and inconsistent for stock returns | Gold futures GC=F (Yahoo, from ~2000); GLD starts only in late 2004. Yahoo-only: if it passes screening, serving needs a licensed source | Test; low expectation (owner: keep, 2026-12-05) |
 
 ### Excluded, with the reason
 
@@ -86,11 +86,26 @@ pass the test in section 5; nothing here is accepted yet.
 3. **Our own test, before any full training run, on training and validation data only:**
    - Fit a logistic model on the training period with the stock's normal odds as a fixed offset
      (`logit(normal) + w * input`), so it can only win by adding information.
-   - Score it on validation (2018-2021): log loss vs the normal odds, plus the 3-month-block bootstrap.
-   - Keep the input if validation log loss improves and the bootstrap win share is at least 0.90.
+   - Score it on validation (2018-2021): log loss vs the normal odds, plus the month-block bootstrap
+     with the gate's block lengths (3 months for 1m, 6 months for 3m).
+   - Keep the input for an outcome if validation log loss improves and the bootstrap win share is at
+     least **0.975** for that outcome (decision 7). An input kept for one outcome only is
+     recorded that way.
+   - Many tests are run (about 10 inputs x 2 outcomes x 2 horizons, roughly 40). At 0.90 about 4 of
+     them would pass by luck if no input carried information; at 0.975, about 1. As a check, the same
+     screen is also run on a placebo input (a real input shifted by a whole number of years, so it
+     keeps its shape but loses its timing); a placebo that passes means the screen is too loose.
    - Then test the kept inputs together, to catch ones that only repeat each other.
-   - Record every result (kept or dropped) in section 7 of this file.
+   - Record every result (kept or dropped), the number of tests and the placebo results in section 7.
    - The 2022+ test period is not touched. It is used once, by the full run's honesty gate.
+
+The daily chart shape (60 candles) is a whole window, not one number, so it can't be screened this
+way. It is kept on the strength of the v2 design and the published evidence, and judged only by the
+full run's honesty gate.
+
+Validation is reused for input selection, the sweep, epoch choice, the calibration slope `a` and the
+normal-odds weight `w` (section 13). Each reuse makes validation scores look better than they are,
+which is why only the test-period gate counts.
 
 History rule: an input must cover the whole training period (first windows ~2002). Series that
 start later are not padded or back-filled; they use a longer-history source or are dropped.
@@ -103,11 +118,14 @@ gate on the untouched test period stays the only verdict that reaches the site.
 
 | Group | About | Source (development) | Note |
 |---|---|---|---|
-| S&P 500 + Russell 1000 + Dow members | ~1,000 stocks | Index member lists; prices from Yahoo | Today's members only: survivorship bias (failed or removed companies are missing) |
+| S&P 500 + Dow members | ~500 stocks | Index member lists; prices from Yahoo | Today's members only: survivorship bias (failed or removed companies are missing) |
 | Broad ETFs | SPY, VTI, QQQ, DIA, IWM, MDY | Yahoo | |
-| Sector ETFs | the 11 Select Sector SPDRs | Yahoo | Also used for the sector input |
+| Sector ETFs | the 11 Select Sector SPDRs | Yahoo | XLRE (2015) and XLC (2018) reach the ~6-year history needed for a first sample only in 2021-2024, so they add no training samples |
 | Style ETFs | IVE (value), IVW (growth) | Yahoo | |
 | Bond and commodity ETFs | TLT, IEF, HYG, LQD, GLD, SLV | Yahoo | **Training only** (decided 2026-12-05): no model odds on the site |
+
+Every group above also lacks newer tickers' early years: a stock that listed after ~2012 has no
+training samples, only validation or test ones.
 
 Yahoo is for development only (project rule). A public model needs licensed data (Tiingo), which
 also offers some delisted tickers to reduce survivorship bias.
@@ -123,8 +141,11 @@ Empty until the section 5 tests run.
   (Gu, Kelly & Xiu 2020). Odds near 50-60% that are well calibrated are a good outcome; large
   edges would be suspicious.
 - The v2 model never beat the normal odds. More data and better inputs improve the chances, not the guarantee.
-- The normal odds were too optimistic in 2022+ (3-month: ~70% predicted vs 58% actual); fixed in v3 (section 13).
-  predicted vs 58% actual).
+- The normal odds were too optimistic in 2022+ (3-month: ~70% predicted vs 58% actual). Section 13
+  tries a fix but does not expect it to remove the gap.
+- The 3-month gate is close to unreachable: 2022+ holds about 19 non-overlapping 3-month periods,
+  about 10 six-month bootstrap blocks. A 97.5% win share and ECE <= 0.03 on that few independent
+  periods would need a large edge. A 3-month failure is the expected outcome and will be reported as such.
 
 ## 9. Code changes after approval (summary)
 
@@ -142,7 +163,7 @@ Empty until the section 5 tests run.
 - A screening script for section 5, run on the login node or locally (cheap, no GPU).
 - Speed changes already approved: data kept on the GPU with BF16, a small-sample sweep before the
   full run, and Muon as an optimizer option compared on validation only.
-- `saved_models/kline` v2 stays deployed until a v3 run is produced and checked.
+- No model is deployed today (the site reports `not_deployed`); that stays so until a v3 run is produced and checked.
 
 ## 10. Open decisions for the owner
 
@@ -151,6 +172,11 @@ Empty until the section 5 tests run.
 3. ~~Gold, oil and the dollar~~ **Decided 2026-12-05: keep as test inputs; section 5 decides.**
 4. ~~Normal-odds optimism~~ **Decided 2026-12-05: fix as part of v3** (section 13).
 5. ~~Outcome: keep "up vs down" alone, or also predict "beats the market"?~~ **Decided 2026-12-05: add it** (section 12).
+6. ~~Sector input~~ **Decided 2026-12-05: dropped for v3** (no dated sector source; XLRE/XLC too short).
+7. ~~Screening threshold~~ **Decided 2026-12-05: bootstrap win share >= 0.975, plus the placebo check.**
+8. ~~Russell 1000 member list~~ **Decided 2026-12-05: dropped.** No member list with clear terms of use; the universe is S&P 500 + Dow members plus the ETFs.
+9. ~~"Beats the S&P 500" on the public site~~ **Decided 2026-12-05: built and gated in v3, but not shown publicly** until it is rebuilt with Tiingo's delisted tickers and passes the gate again.
+10. ~~Pooled rate at serving time~~ **Decided 2026-12-05: stored at training in `meta.json`; the site uses the latest value and shows its date** (section 13).
 
 ## 11. Comparison with other projects (surveyed 2026-12-05)
 
@@ -160,7 +186,7 @@ What they show is which design choices held up elsewhere.
 | Design choice | Our plan | Others | Fit |
 |---|---|---|---|
 | Candlestick input | 60 daily + 60 monthly-block candles | Jiang, Kelly & Xiu (JF 2023): CNN on chart images, 5/20/60-day up/down probability, out-of-sample signal that fades with horizon. Kronos (AAAI 2026): K-line foundation model, context up to 512 candles | Matches |
-| Pooled model across many stocks | ~1,000 stocks + ETFs | Qlib, Kronos and Jiang-Kelly-Xiu all pool thousands of stocks | Matches |
+| Pooled model across many stocks | ~500 stocks + ETFs | Qlib, Kronos and Jiang-Kelly-Xiu all pool thousands of stocks | Matches |
 | Outcome | Absolute up/down | Qlib and Kronos are scored on **cross-sectional ranking** (Rank IC: which stocks beat the others); Jiang-Kelly-Xiu evaluate with long-short portfolios | **Gap: see below** |
 | Size of edge expected | Small | Qlib LightGBM on Alpha158 (Chinese CSI 300 stocks): IC about 0.04-0.05, i.e. weak but real | Matches |
 | Off-the-shelf foundation models | Not used | Zero-shot Chronos and TimesFM had negative R² and ~51% direction on daily excess returns (arXiv 2511.18578) | Matches |
@@ -192,17 +218,19 @@ Shown next to the up/down odds, never instead of them.
 | Normal odds | The stock's own share of past h-day periods in which it beat SPY, over the last ~10 years, using only outcomes already known at t (same rule as the up/down normal odds). |
 | Model output | A second probability head, anchored on these normal odds and calibrated the same way: `p = sigmoid(prior + a*(z - prior))`, `a` fitted on validation only. |
 | Honesty gate | The same checks as up/down, separately per horizon: Brier and log loss below the normal odds, ECE <= 0.03, block-bootstrap win share >= 0.975. A failed horizon shows the normal odds and the reason. |
-| Who gets it | Stocks and stock ETFs in the served list (section 9). Not bond or commodity ETFs, not SPY, and not funds that track the whole US market (VTI, VOO, IVV), whose result vs SPY is mostly tracking noise. |
-| Filter 3 (section 5) | Every candidate input is screened on both outcomes and kept if it passes for either. Results are recorded per outcome. |
+| Who gets it (once public, decision 9) | Stocks and stock ETFs in the served list (section 9). Not bond or commodity ETFs, not SPY, and not funds that track the whole US market (VTI, VOO, IVV), whose result vs SPY is mostly tracking noise. |
+| Filter 3 (section 5) | Every candidate input is screened on both outcomes; results are recorded per outcome. |
+| Survivorship | Stronger here than for up/down: today's survivors beat SPY in their past almost by construction, so these normal odds lean high, and the 2022+ test only holds companies still listed in 2026. The gate result applies to survivors. It stays off the public site until rebuilt with delisted tickers (Tiingo) and gated again (decision 9). |
 
-**Wording on the site:** "Chance it beats the S&P 500 over the next month", with a glossary entry
+**Wording on the site (once public):** "Chance it beats the S&P 500 over the next month", with a glossary entry
 that explains "the market" and says this is a comparison, not a forecast that the stock will rise.
 A stock can beat the market and still lose money if the market falls.
 
 **What changes in code (after the plan is approved):** label and normal-odds columns in
 `kline_model/features.py` (part of `FEATURE_VERSION` 3), a second head in `kline_model/model.py`,
-gate and report per outcome in `kline_model/train.py`, a second block in the API response
-(`api/main.py`, `kline_model/inference.py`), and a new card section plus glossary entry in `web/`.
+and the gate and report per outcome in `kline_model/train.py`. Only once it may be shown publicly
+(decision 9): a second block in the API response (`api/main.py`, `kline_model/inference.py`) and a
+new card section plus glossary entry in `web/`. Until then its results appear only in the training report.
 
 ## 13. Fixing the normal odds (approved 2026-12-05, part of v3)
 
@@ -211,10 +239,15 @@ average was ~70% up against 58% actual (calibration error 0.079; 1 month: 0.053)
 the site shows when the model fails and the baseline the model must beat, so they must be
 calibrated themselves.
 
-**Likely cause.** Each stock's own 10-year up rate is noisy, and today's surviving large caps had
-unusually good past decades (survivorship). A stock's past up rate only partly carries forward.
+**Likely causes.** Mostly the market itself: 2022 was a bear year after a decade of rising prices,
+so every stock's 10-year up rate was high going in. Smaller parts: each stock's own rate is noisy,
+and today's surviving large caps had unusually good past decades (survivorship). No fixed
+historical up rate can stay calibrated when the market turns, so this section measures and shows the
+problem; it does not promise to remove it.
 
-**Proposed fix: shrink each stock's rate toward the pooled rate.**
+**Partial fix tried: shrink each stock's rate toward the pooled rate.** This removes per-stock
+noise only. The pooled rate was itself high before 2022, and `w` is fitted on 2018-2021, mostly a
+rising market, so it is not expected to close the 2022+ gap.
 
     normal = w * (stock's own rate) + (1 - w) * (pooled rate of all served tickers)
 
@@ -224,7 +257,12 @@ unusually good past decades (survivorship). A stock's past up rate only partly c
 - The same rule produces the "beats the S&P 500" normal odds.
 - The model stays anchored on these normal odds, so a better baseline also makes the model's job harder.
 
-**What the site shows.** The normal odds get their own track record (test-period calibration
+**Serving (decision 10, 2026-12-05).** The pooled rate needs every served ticker's prices, which
+the site does not load per request. Training stores the pooled-rate series per horizon and outcome
+in `meta.json`; the site uses its latest value and shows its "as of" date. A rolling 10-year rate
+moves slowly, so the staleness is small, but it is shown rather than hidden.
+
+**What the site shows (the main part of this section).** The normal odds get their own track record (test-period calibration
 table), shown like the model's, so a beginner can see how reliable even the fallback is.
 
 **Disclosure.** We found this problem by looking at the 2022+ test period. The fix is chosen on

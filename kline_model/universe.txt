@@ -1,14 +1,18 @@
-# Training universe: large US-listed stocks across sectors plus broad and sector ETFs.
-# One ticker per line; '#' starts a comment. Replace or extend with a full S&P 500 / Russell list.
+# Training universe: large US-listed stocks plus broad, sector, style, bond and commodity ETFs.
+# One ticker per line; '#' starts a comment. A ticker followed by `train-only` is used for training
+# but gets no model odds on the site (docs/kline_data_plan.md, decision 2).
 # Survivorship note: this list holds today's survivors, which biases the model toward "up".
 # With PRICE_PROVIDER=tiingo, add delisted tickers to reduce that bias.
 
-# ETFs
+# Broad ETFs
 SPY
+VTI
 QQQ
 DIA
 IWM
-VTI
+MDY
+
+# Sector ETFs (XLRE starts 2015 and XLC 2018: too short for training samples before ~2021)
 XLK
 XLF
 XLV
@@ -19,8 +23,19 @@ XLI
 XLU
 XLB
 XLRE
-TLT
-GLD
+XLC
+
+# Style ETFs
+IVE
+IVW
+
+# Bond and commodity ETFs
+TLT train-only
+IEF train-only
+HYG train-only
+LQD train-only
+GLD train-only
+SLV train-only
 
 # Technology
 AAPL

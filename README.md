@@ -111,7 +111,7 @@ Analyses are cached for 15 minutes per ticker.
 
 ### Up/down model (deep learning)
 
-`kline_model/` trains one model on many stocks and funds (`kline_model/universe.txt`, ~180 tickers). For 1 week, 1 month and 3 months ahead it gives:
+`kline_model/` trains one model on many stocks and funds (`kline_model/universe.txt`, ~190 tickers; bond and commodity ETFs marked `train-only` get no model odds on the site). For 1 week, 1 month and 3 months ahead it gives:
 
 - **Up % and Down %**, which always add to 100%, calibrated so that "60%" means about 60% of such cases went up;
 - a **likely range** (10th–90th percentile return), scaled so 8 in 10 outcomes fall inside it;
@@ -137,7 +137,7 @@ Otherwise the site shows the normal odds and explains why. The likely range is s
 **Coverage:** model odds are shown only for tickers the model was trained and tested on (`meta.json` → `data.tickers`). The test results say nothing about small caps or leveraged ETFs, so other tickers get the similar-chart odds and a note instead.
 
 ```bash
-python -m kline_model.data                 # cache prices (SPY + universe) and VIX in data/universe/; needs internet
+python -m kline_model.data                 # cache prices (SPY + universe), VIX and the v3 context series in data/universe/ (sources in _manifest.json); needs internet
 python -m kline_model.train                # full run; writes saved_models/kline/{model.onnx, meta.json, report.md}
 python -m kline_model.train --limit 40 --epochs 3 --epoch-samples 60000 --out /tmp/kline_smoke   # quick check; never into saved_models
 ```
