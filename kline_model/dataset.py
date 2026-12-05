@@ -11,6 +11,11 @@ period leaks into the next:
 
 Test samples near today have unknown outcomes for some horizons; those horizons are masked.
 Tickers listed in `no_beat` (universe.txt `no-beat`) have every "beats SPY" label masked.
+
+Normal odds (docs/kline_data_plan.md section 13): each row's own rates are blended with the pooled
+rate of the served tickers on the same date, pooled from their rolling counts so it too uses only
+outcomes known that day. `fit_shrink_weights` picks one weight per rate on validation rows and
+`apply_shrink` writes the blend into the scalars the model reads.
 """
 
 from __future__ import annotations
@@ -21,6 +26,7 @@ from typing import Collection, Dict, List, Optional
 import numpy as np
 import pandas as pd
 
+from kline_model import evaluate as E
 from kline_model import features as F
 
 TRAIN_END = "2017-12-31"
@@ -40,6 +46,9 @@ class Pool:
     dates: np.ndarray               # (N,) datetime64[D]
     ticker_id: np.ndarray           # (N,) int
     tickers: List[str]
+    own: np.ndarray                 # (N, 2H) the stock's own normal-odds rates (SCALARS[1:] before blending)
+    pooled: np.ndarray              # (N, 2H) pooled rate of the served tickers on the row's date
+    pooled_series: pd.DataFrame     # date x SCALARS[1:], the pooled rates (stored in meta.json for serving)
     splits: Dict[str, np.ndarray] = field(default_factory=dict)  # name -> row indices (window end)
 
     def windows(self, rows: np.ndarray) -> np.ndarray:
@@ -59,13 +68,16 @@ def build_pool(
     train_end: str = TRAIN_END,
     val_end: str = VAL_END,
     no_beat: Collection[str] = (),
+    served: Optional[Collection[str]] = None,
 ) -> Pool:
+    """served=None pools every ticker; otherwise only served tickers enter the pooled rates."""
     parts: Dict[str, list] = {k: [] for k in ("ch", "mo", "sc", "up", "bt", "rz", "lv", "dt", "tid")}
+    hits: List[pd.DataFrame] = []
+    counts: List[pd.DataFrame] = []
+    n_up = len(F.HORIZONS)
+    valid_parts: List[np.ndarray] = []
     split_rows: Dict[str, list] = {"train": [], "val": [], "test": []}
     tickers: List[str] = []
-    offset = 0
-    t_end = np.datetime64(pd.Timestamp(train_end).date())
-    v_end = np.datetime64(pd.Timestamp(val_end).date())
 
     for ticker, df in sorted(frames.items()):
         if len(df) < F.MIN_HISTORY + 10:
@@ -73,20 +85,16 @@ def build_pool(
             continue
         f = F.build_features(df, market, vix)
         lab = F.build_labels(f)
+        if served is None or ticker in served:
+            h, k = f.base_hits.copy(), f.base_counts.copy()
+            if ticker in no_beat:
+                h[:, n_up:] = 0.0
+                k[:, n_up:] = 0.0
+            hits.append(pd.DataFrame(h, index=f.dates))
+            counts.append(pd.DataFrame(k, index=f.dates))
         n = len(df)
         dates = f.dates.values.astype("datetime64[D]")
-        # date on which the longest outcome is known (NaT past the end of data)
-        end_known = np.full(n, np.datetime64("NaT"), dtype="datetime64[D]")
-        end_known[: n - MAX_H] = dates[MAX_H:]
-
-        valid = f.valid
-        local = np.arange(n)
-        tr = valid & (end_known <= t_end)
-        va = valid & (dates > t_end) & (end_known <= v_end)
-        te = valid & (dates > v_end)
-        split_rows["train"].append(local[tr] + offset)
-        split_rows["val"].append(local[va] + offset)
-        split_rows["test"].append(local[te] + offset)
+        valid_parts.append(f.valid)
 
         parts["ch"].append(f.channels)
         parts["mo"].append(f.months)
@@ -98,28 +106,84 @@ def build_pool(
         parts["dt"].append(dates)
         parts["tid"].append(np.full(n, len(tickers), dtype=np.int32))
         tickers.append(ticker)
-        offset += n
 
     if not tickers:
         raise ValueError("no ticker had enough history")
+    if not hits:
+        raise ValueError("no served ticker to pool normal odds from")
+    hit_sum = pd.concat(hits).groupby(level=0).sum()
+    count_sum = pd.concat(counts).groupby(level=0).sum()
+    pooled_series = pd.DataFrame(F.rate(hit_sum.to_numpy(), count_sum.to_numpy()),
+                                 index=hit_sum.index, columns=F.SCALARS[1:])
+    all_dates = np.concatenate(parts["dt"])
+    pooled = pooled_series.reindex(pd.DatetimeIndex(all_dates)).to_numpy()
+    scalars = np.concatenate(parts["sc"])
+    # a row is usable only where both rates exist; a missing pooled rate is never replaced by the own rate
+    valid = np.concatenate(valid_parts) & np.isfinite(pooled).all(axis=1)
+    t_end = np.datetime64(pd.Timestamp(train_end).date())
+    v_end = np.datetime64(pd.Timestamp(val_end).date())
+    tid = np.concatenate(parts["tid"])
+    # date on which the longest outcome is known: MAX_H rows later in the same ticker (NaT past the end)
+    later = np.arange(len(all_dates)) + MAX_H
+    same = np.zeros(len(all_dates), dtype=bool)
+    inside = later < len(all_dates)
+    same[inside] = tid[later[inside]] == tid[inside]
+    end_known = np.full(len(all_dates), np.datetime64("NaT", "D"))
+    end_known[same] = all_dates[later[same]]
+    for name, mask in (("train", valid & (end_known <= t_end)),
+                       ("val", valid & (all_dates > t_end) & (end_known <= v_end)),
+                       ("test", valid & (all_dates > v_end))):
+        split_rows[name] = [np.flatnonzero(mask)]
     pool = Pool(
         channels=np.concatenate(parts["ch"]),
         months=np.concatenate(parts["mo"]),
-        scalars=np.concatenate(parts["sc"]),
+        scalars=scalars,
         up=np.concatenate(parts["up"]),
         beat=np.concatenate(parts["bt"]),
         ret_z=np.concatenate(parts["rz"]),
         logvol=np.concatenate(parts["lv"]),
-        dates=np.concatenate(parts["dt"]),
-        ticker_id=np.concatenate(parts["tid"]),
+        dates=all_dates,
+        ticker_id=tid,
         tickers=tickers,
+        own=scalars[:, 1:] + 0.5,
+        pooled=pooled,
+        pooled_series=pooled_series,
     )
     pool.splits = {k: np.concatenate(v) if v else np.array([], dtype=np.int64) for k, v in split_rows.items()}
     return pool
 
 
+SHRINK_GRID = np.linspace(0.0, 1.0, 101)
+
+
+def labels_for_rates(pool: Pool) -> np.ndarray:
+    """(N, 2H) outcomes matching SCALARS[1:]: up per horizon, then beat per horizon."""
+    return np.concatenate([pool.up, pool.beat], axis=1)
+
+
+def fit_shrink_weights(pool: Pool, rows: np.ndarray) -> np.ndarray:
+    """One weight per rate in [0, 1] minimizing log loss on `rows` (validation). w = 1 is the own rate alone."""
+    y_all = labels_for_rates(pool)[rows]
+    out = np.ones(len(F.SCALARS) - 1)
+    for k in range(len(out)):
+        y = y_all[:, k]
+        m = ~np.isnan(y)
+        if m.sum() < F.MIN_BASE_SAMPLES:
+            raise ValueError(f"too few validation outcomes to fit the {F.SCALARS[1 + k]} weight")
+        own, pooled = pool.own[rows][m, k], pool.pooled[rows][m, k]
+        losses = [E.log_loss(np.clip(F.shrink(own, pooled, w), 0.01, 0.99), y[m]) for w in SHRINK_GRID]
+        out[k] = float(SHRINK_GRID[int(np.argmin(losses))])
+    return out
+
+
+def apply_shrink(pool: Pool, weights: np.ndarray) -> None:
+    """Write the blended normal odds into the scalars the model reads (centered at 0.5 like the own rates)."""
+    # rows without a pooled rate become NaN here; they are never in a split, so no model reads them
+    pool.scalars[:, 1:] = (F.shrink(pool.own, pool.pooled, weights) - 0.5).astype(np.float32)
+
+
 def load_cached_pool(tickers: List[str], train_end: str = TRAIN_END, val_end: str = VAL_END,
-                     no_beat: Collection[str] = ()) -> Pool:
+                     no_beat: Collection[str] = (), served: Optional[Collection[str]] = None) -> Pool:
     from kline_model.data import MARKET, load_prices, load_vix
 
     frames = {}
@@ -136,4 +200,4 @@ def load_cached_pool(tickers: List[str], train_end: str = TRAIN_END, val_end: st
     vix = load_vix()
     if market is None or vix is None:
         raise FileNotFoundError("SPY or VIX cache missing: run python -m kline_model.data")
-    return build_pool(frames, market, vix, train_end, val_end, no_beat)
+    return build_pool(frames, market, vix, train_end, val_end, no_beat, served)

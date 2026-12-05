@@ -118,10 +118,12 @@ export interface ModelHorizon {
     brier_model: number
     brier_normal: number
     ece: number
+    normal_ece: number
     accuracy: number
     normal_accuracy: number
     win_share: number
     reliability: ReliabilityBin[]
+    normal_reliability: ReliabilityBin[]
     range_coverage: number
   }
 }
@@ -136,7 +138,15 @@ export type ModelForecast =
       next_month_volatility: number
       past_year_volatility: number
       volatility_passed: boolean
-      trained: { created: string; tickers: number; train_end: string; val_end: string; test_last_date: string }
+      trained: {
+        created: string
+        tickers: number
+        train_end: string
+        val_end: string
+        test_last_date: string
+        /** date of the pooled rate blended into the normal odds (stored at training) */
+        normal_odds_pooled_as_of: string
+      }
     }
 
 export interface Analysis {

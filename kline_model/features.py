@@ -35,7 +35,9 @@ borrowing another day's price.
 Scalars at bar t:
     log annualized sigma; the stock's "normal odds" of being up after each horizon; and its normal
     odds of beating SPY over each horizon. Both rates use the last ~10 years of outcomes already
-    known at t.
+    known at t. These are the stock's own rates. Training blends each one with the pooled rate of all
+    served tickers, `shrink(own, pooled, w)`, before the model sees it, and serving applies the
+    same blend with the weights and latest pooled rates stored in meta.json.
 """
 
 from __future__ import annotations
@@ -72,6 +74,8 @@ class StockFeatures:
     scalars: np.ndarray             # (n, len(SCALARS)) float32
     sigma: np.ndarray               # (n,) daily sigma used for scaling
     months: np.ndarray              # (n, len(MONTH_CHANNELS)) float32, block ending at each day
+    base_hits: np.ndarray           # (n, 2H) rolling event counts behind SCALARS[1:] (up, then beat)
+    base_counts: np.ndarray         # (n, 2H) rolling known-outcome counts behind SCALARS[1:]
     valid: np.ndarray               # (n,) bool: daily and monthly windows ending here are usable
     close: np.ndarray               # (n,)
     market_close: np.ndarray        # (n,) SPY close on the same dates, NaN where SPY has none
@@ -82,10 +86,10 @@ def _rolling_sigma(logret: pd.Series) -> pd.Series:
     return logret.rolling(SIGMA_DAYS, min_periods=SIGMA_DAYS // 2).std().shift(1)
 
 
-def known_rate(event: np.ndarray, h: int) -> np.ndarray:
+def known_counts(event: np.ndarray, h: int) -> tuple[np.ndarray, np.ndarray]:
     """
     event[s] is the outcome (1/0, NaN if unknown) of the h-day period starting at bar s. Returns, for
-    each bar t, the share of events among periods finished by t, over the last BASE_WINDOW of them.
+    each bar t, (events, periods) among periods finished by t, over the last BASE_WINDOW of them.
     """
     n = len(event)
     known = np.zeros(n)
@@ -102,9 +106,23 @@ def known_rate(event: np.ndarray, h: int) -> np.ndarray:
     w = BASE_WINDOW
     cum_up[w:] = cum_up[w:] - cum_up[:-w]
     cum_n[w:] = cum_n[w:] - cum_n[:-w]
+    return cum_up, cum_n
+
+
+def rate(hits: np.ndarray, counts: np.ndarray) -> np.ndarray:
+    """hits / counts, NaN until MIN_BASE_SAMPLES outcomes are known."""
     with np.errstate(invalid="ignore", divide="ignore"):
-        out = np.where(cum_n >= MIN_BASE_SAMPLES, cum_up / np.maximum(cum_n, 1), np.nan)
-    return out
+        return np.where(counts >= MIN_BASE_SAMPLES, hits / np.maximum(counts, 1), np.nan)
+
+
+def known_rate(event: np.ndarray, h: int) -> np.ndarray:
+    """Share of events among periods finished by each bar, over the last BASE_WINDOW of them."""
+    return rate(*known_counts(event, h))
+
+
+def shrink(own: np.ndarray, pooled: np.ndarray, w: np.ndarray) -> np.ndarray:
+    """Normal odds = w * the stock's own rate + (1 - w) * the pooled rate (docs/kline_data_plan.md section 13)."""
+    return w * own + (1.0 - w) * pooled
 
 
 def up_events(close: np.ndarray, h: int) -> np.ndarray:
@@ -222,12 +240,11 @@ def build_features(df: pd.DataFrame, market: Optional[pd.DataFrame], vix: Option
     months = _monthly(h, l, c, v, s, mkt_close, mkt_sigma)
     month_ok = np.isfinite(months).all(axis=1)
 
-    scal = [np.log(s * math.sqrt(TRADING_DAYS))]
-    for hz in HORIZONS.values():
-        scal.append(normal_odds_known_at(c, hz) - 0.5)
-    for hz in HORIZONS.values():
-        scal.append(beat_odds_known_at(c, mkt_close, hz) - 0.5)
-    scalars = np.stack(scal, axis=1)
+    counts = [known_counts(up_events(c, hz), hz) for hz in HORIZONS.values()]
+    counts += [known_counts(beat_events(c, mkt_close, hz), hz) for hz in HORIZONS.values()]
+    base_hits = np.stack([k[0] for k in counts], axis=1)
+    base_counts = np.stack([k[1] for k in counts], axis=1)
+    scalars = np.column_stack([np.log(s * math.sqrt(TRADING_DAYS)), rate(base_hits, base_counts) - 0.5])
     scal_ok = np.isfinite(scalars).all(axis=1)
 
     n = len(idx)
@@ -247,6 +264,8 @@ def build_features(df: pd.DataFrame, market: Optional[pd.DataFrame], vix: Option
         scalars=np.nan_to_num(scalars).astype(np.float32),
         sigma=np.nan_to_num(sigma, nan=0.0),
         months=np.nan_to_num(months).astype(np.float32),
+        base_hits=base_hits,
+        base_counts=base_counts,
         valid=valid,
         close=c,
         market_close=mkt_close,

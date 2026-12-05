@@ -71,7 +71,7 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
   },
   normal_odds: {
     term: 'Normal odds',
-    short: 'How often this stock went up over that period in the past, no matter what the chart looked like. The similar-charts section uses its whole history; the model forecast uses the last 10 years.',
+    short: 'How often this stock went up over that period in the past, no matter what the chart looked like. The similar-charts section uses its whole history; the model forecast blends its last 10 years with the average of the stocks the model covers, which steadies the noisy record of a single stock.',
     long: 'This is the comparison point. Many stocks rise more often than they fall over months, so "60% chance of going up" may be completely ordinary for that stock.',
   },
   similar_charts: {
@@ -91,6 +91,10 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
   brier: {
     term: 'Accuracy score (Brier)',
     short: 'How close the probabilities were to what actually happened. Lower is better.',
+  },
+  calibration: {
+    term: 'Calibration error',
+    short: 'How far the stated percentages were from what happened, on average. 0% means that when it said 60%, about 60% of those cases went up.',
   },
   correlation: {
     term: 'Correlation',

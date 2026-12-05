@@ -164,7 +164,7 @@ Empty until the section 5 tests run.
 - Epoch choice: one network serves both outcomes, so validation picks one epoch by the mean log loss
   over both outcomes and both horizons (epoch 0 = the normal odds still wins ties). Each head's
   calibration slope `a` is then fitted on validation separately, so a head the chosen epoch didn't
-  improve is pulled back toward its normal odds (proposed 2026-12-05; needs the owner's approval).
+  improve is pulled back toward its normal odds (approved by the owner 2026-12-05).
 - Speed changes already approved: data kept on the GPU with BF16, a small-sample sweep before the
   full run, and Muon as an optimizer option compared on validation only.
 - No model is deployed today (the site reports `not_deployed`); that stays so until a v3 run is produced and checked.
