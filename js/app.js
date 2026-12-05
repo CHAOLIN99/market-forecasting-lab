@@ -181,12 +181,14 @@ const refreshChartsForTheme = () => {
   const text = getCssVar("--color-text");
   const muted = getCssVar("--color-text-muted");
   const border = getCssVar("--color-border");
-  for (const chart of chartInstances.values()) {
+  for (const [key, chart] of chartInstances) {
     const opts = chart.options;
     if (opts?.scales?.x?.ticks) opts.scales.x.ticks.color = muted;
     if (opts?.scales?.y?.ticks) opts.scales.y.ticks.color = muted;
     if (opts?.scales?.x?.grid) opts.scales.x.grid.color = border;
     if (opts?.scales?.y?.grid) opts.scales.y.grid.color = border;
+    if (opts?.scales?.x?.title) opts.scales.x.title.color = muted;
+    if (opts?.scales?.y?.title) opts.scales.y.title.color = muted;
     if (opts?.plugins?.legend?.labels) opts.plugins.legend.labels.color = text;
     for (const ds of chart.data?.datasets ?? []) {
       if (ds.label === "Actual") ds.borderColor = text;
@@ -195,7 +197,11 @@ const refreshChartsForTheme = () => {
         if (c) ds.borderColor = c;
       }
     }
+    chartThemers.get(key)?.(chart);
     chart.update("none");
+  }
+  for (const [key, recolor] of chartThemers) {
+    if (!chartInstances.has(key)) recolor(null);
   }
 };
 
@@ -400,7 +406,7 @@ const renderOverview = () => {
     const best = data._meta.perTicker[t].bestModel;
     const v = best ? data.data[t].metrics?.[best]?.rmse_mean_test : null;
     if (v != null && Number.isFinite(v)) {
-      rmseRows.push({ label: `${t} · ${best}`, rmse: Number(v), color: tierColor(tierForModel(best)) });
+      rmseRows.push({ label: `${t} · ${best}`, rmse: Number(v), tier: tierForModel(best) });
     }
   }
   renderRmseChart({ canvas: dom.rmseChart, rows: rmseRows, resetButton: dom.resetRmseZoom });
