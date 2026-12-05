@@ -61,7 +61,8 @@ export function ModelCard({ data }: { data: Analysis }) {
       <section className="card model-card" aria-labelledby="model-title">
         <h2 id="model-title">Model forecast</h2>
         <p className="muted">
-          The deep-learning model isn't deployed yet. Until it is, the odds below come from similar past charts of this stock.
+          Our trained forecast model isn't switched on yet. Until it is, the odds on this page come from this stock's own history and
+          from past charts that looked like today's.
         </p>
       </section>
     )
@@ -72,7 +73,7 @@ export function ModelCard({ data }: { data: Analysis }) {
         <h2 id="model-title">Model forecast</h2>
         <p className="muted">
           {m.message}
-          {m.status === 'not_covered' && ' The odds below come from similar past charts of this stock, with their own track record.'}
+          {m.status === 'not_covered' && ' The odds on this page come from similar past charts of this stock, with their own track record.'}
         </p>
       </section>
     )

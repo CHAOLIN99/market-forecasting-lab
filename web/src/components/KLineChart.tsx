@@ -45,8 +45,9 @@ export function KLineChart({ data, theme }: { data: Analysis; theme: Theme }) {
     sma50: true,
     sma200: true,
     bands: false,
-    patterns: true,
-    rsi: true,
+    // Advanced layers start hidden so a first-time reader sees just candles and two trend lines.
+    patterns: false,
+    rsi: false,
   })
   const [range, setRange] = useState<(typeof RANGES)[number]['key']>('1Y')
   const [hover, setHover] = useState<Bar | null>(null)
@@ -202,7 +203,12 @@ export function KLineChart({ data, theme }: { data: Analysis; theme: Theme }) {
   )
 
   return (
-    <section className="card chart-card" aria-label="Candlestick chart">
+    <section className="card chart-card" aria-labelledby="chart-title">
+      <h2 id="chart-title">Price chart</h2>
+      <p className="muted small chart-intro">
+        Each <Term k="candlestick">candle</Term> is one trading day. <span className="up">Green</span> means the price ended the day
+        higher than it started; <span className="down">red</span> means lower. Hover or tap a day to see its prices.
+      </p>
       <div className="chart-head">
         <div className="legend">
           {shown && (
@@ -225,7 +231,8 @@ export function KLineChart({ data, theme }: { data: Analysis; theme: Theme }) {
           ))}
         </div>
       </div>
-      <div className="chips" role="group" aria-label="Chart layers">
+      <div className="chips" role="group" aria-labelledby="chips-label">
+        <span id="chips-label" className="chips-label">Show on chart:</span>
         {chip('sma50', <>50-day average</>, '--c-sma50')}
         {chip('sma200', <>200-day average</>, '--c-sma200')}
         {chip('sma20', <>20-day average</>, '--c-sma20')}
@@ -233,7 +240,7 @@ export function KLineChart({ data, theme }: { data: Analysis; theme: Theme }) {
         {chip('patterns', <>Patterns</>)}
         {chip('rsi', <>RSI</>)}
         <span className="chip-help">
-          What am I looking at? <Term k="candlestick">Candlesticks</Term>, <Term k="moving_average">averages</Term>,{' '}
+          What are these? <Term k="moving_average">averages</Term>,{' '}
           <Term k="bollinger">bands</Term>, <Term k="pattern">patterns</Term>, <Term k="rsi">RSI</Term>
         </span>
       </div>
@@ -242,7 +249,7 @@ export function KLineChart({ data, theme }: { data: Analysis; theme: Theme }) {
         <span className="chart-rsi-label">RSI (14)</span>
         <div ref={rsiRef} className="chart-rsi-canvas" />
       </div>
-      <p className="hint">Drag to move through time; pinch or use the range buttons to zoom. Arrows mark up/down candlestick patterns: hover a day to see its name.</p>
+      <p className="hint">Drag to move through time; pinch or use the range buttons to zoom. With Patterns on, arrows mark up/down candlestick patterns.</p>
     </section>
   )
 }

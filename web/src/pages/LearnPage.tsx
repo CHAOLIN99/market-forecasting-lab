@@ -35,13 +35,38 @@ export function LearnPage() {
       <header className="stock-head">
         <div>
           <h1>Learn the basics</h1>
-          <p className="muted">Everything on this site, explained without jargon.</p>
+          <p className="muted">Everything on this site, explained without jargon. Read top to bottom; it takes about 3 minutes.</p>
         </div>
       </header>
 
+      <section className="card" aria-labelledby="stock-101">
+        <h2 id="stock-101">1. What is a stock?</h2>
+        <ul className="truths">
+          <li>
+            <strong>A stock is a small piece of a company.</strong> Each piece is called a share. Owning one Apple share means you own a
+            tiny slice of Apple.
+          </li>
+          <li>
+            <strong>Its price changes every trading day</strong> (Monday to Friday, except holidays), because people keep buying and
+            selling. More eager buyers push it up; more eager sellers push it down.
+          </li>
+          <li>
+            <strong>You make money if the price rises</strong> or the company pays a dividend (a cash payment to owners).{' '}
+            <strong>You lose money if the price falls</strong>, and it can fall a lot.
+          </li>
+          <li>
+            <strong>A fund holds many stocks at once.</strong> SPY, for example, holds about 500 large US companies, so one bad company
+            hurts less.
+          </li>
+          <li>
+            <strong>Each stock has a ticker</strong>, a short code like AAPL (Apple) or KO (Coca-Cola). You can search by name or ticker.
+          </li>
+        </ul>
+      </section>
+
       <div className="grid-2">
         <section className="card">
-          <h2>How to read a candlestick</h2>
+          <h2>2. How to read a candlestick</h2>
           <CandleDiagram />
           <p>
             Each candle is one trading day. The thick body runs from the opening price to the closing price. The thin lines (wicks) reach the
@@ -49,22 +74,22 @@ export function LearnPage() {
           </p>
         </section>
         <section className="card">
-          <h2>How to use this site</h2>
+          <h2>3. How to use this site</h2>
           <ol className="steps">
             <li>Search for a company or fund and add it to your list.</li>
-            <li>Read the plain-English summary and the risk level first. Ask: could I live with the worst fall shown?</li>
+            <li>Read the “At a glance” box at the top first. Ask: could I live with the worst fall shown?</li>
             <li>
               Look at the up-or-down odds next to the <em>normal odds</em>. A stock that went up in 60% of past months isn't special if
               that's what it always does.
             </li>
             <li>Check the track record. If the odds were no better than normal in the past, don't lean on them.</li>
-            <li>Use “My list together” to see whether your picks spread out your risk or all move as one.</li>
+            <li>Use “Compare my list” to see whether your picks spread out your risk or all move as one.</li>
           </ol>
         </section>
       </div>
 
       <section className="card">
-        <h2>Some honest truths about investing</h2>
+        <h2>4. Some honest truths about investing</h2>
         <ul className="truths">
           <li><strong>Nobody can reliably predict next week's price.</strong> Not this site, not anyone. Prices react to news no chart can see.</li>
           <li><strong>Time in the market beats timing the market.</strong> Over long periods, broad index funds have risen more often than not.</li>
@@ -89,8 +114,10 @@ export function LearnPage() {
         </dl>
       </section>
 
-      <section className="card">
-        <h2>How the odds are calculated</h2>
+      <details className="card method">
+        <summary>
+          <h2>For the curious: how the odds are calculated</h2>
+        </summary>
         <p>
           For the stock you choose, we take the shape of its last 40 trading days (scaled by how bumpy the stock normally is) plus the
           look of its last 5 candles. We search its whole price history for the 50 moments that looked most alike, at least two weeks
@@ -117,7 +144,7 @@ export function LearnPage() {
           place. The model only covers the stocks it was tested on. Open “Can I trust these percentages?” under the forecast to see the
           test results yourself. Because the same test decides which horizons are shown, treat a pass as encouraging, not proof.
         </p>
-      </section>
+      </details>
     </div>
   )
 }

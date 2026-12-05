@@ -29,6 +29,12 @@ export function PatternsCard({ data }: { data: Analysis }) {
       ) : (
         <p className="muted">No up/down patterns in the last two weeks.</p>
       )}
+      <p className="small">
+        Patterns are shapes of one to three candles that traders give names to. Most of them barely change the odds, which is why we
+        check each one against this stock's normal week.
+      </p>
+      <details className="track">
+        <summary>See every pattern and how often it worked</summary>
       <div className="table-wrap">
         <table>
           <thead>
@@ -79,6 +85,7 @@ export function PatternsCard({ data }: { data: Analysis }) {
         A normal week on {data.symbol} ends higher {pct(data.patterns.stats[0]?.base_up_rate_5d)} of the time. A pattern only matters if
         it clearly beats that, and has been seen often enough ({MIN_TRUST}+ times) to tell.
       </p>
+      </details>
     </section>
   )
 }

@@ -15,6 +15,16 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
     term: 'Ticker',
     short: 'The short code a stock trades under, like AAPL for Apple.',
   },
+  share: {
+    term: 'Share',
+    short: 'One small piece of ownership in a company. The price shown is what one share cost at the end of the day.',
+    long: 'You can usually buy a single share, or with many brokers a fraction of one, so a high share price does not mean a stock is out of reach or "expensive".',
+  },
+  sp500: {
+    term: 'S&P 500',
+    short: 'A list of about 500 of the largest US companies, often used as shorthand for "the market".',
+    long: 'SPY is a fund that holds all of them, so buying it spreads your money across the whole list. We compare every stock with it.',
+  },
   volume: {
     term: 'Volume',
     short: 'How many shares changed hands that day.',
