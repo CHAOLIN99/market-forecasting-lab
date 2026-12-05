@@ -56,6 +56,16 @@ FastAPI serves the built site from `web/dist` and the API under `/api`.
 
 **Data licensing:** Yahoo's terms don't allow redistributing its data on a public website. Use a provider whose plan covers display to the public (Tiingo is wired in, and `api/providers.py` shows how to add another) before launching.
 
+### Host it: GitHub Pages + Render
+
+The site (static files) goes on GitHub Pages and the API on Render, because Pages cannot run Python.
+
+1. **API on Render.** In Render, choose New → Blueprint and select this repository; it reads [render.yaml](render.yaml). Enter `TIINGO_API_KEY` and set `ALLOWED_ORIGINS` to the Pages origin (`https://<github-user>.github.io`, no path). Check that `https://<service>.onrender.com/api/health` returns `{"ok":true,"provider":"tiingo"}`.
+2. **Site on GitHub Pages.** In the repository settings, set Pages → Source to "GitHub Actions", and add a repository variable `API_BASE` (Settings → Secrets and variables → Actions → Variables) with the Render origin, e.g. `https://<service>.onrender.com`.
+3. Push to `main` (or run the "Deploy site to GitHub Pages" workflow). The site is then at `https://<github-user>.github.io/<repository>/`.
+
+The workflow builds with `--base /<repository>/` and `VITE_API_BASE=$API_BASE`, so the browser calls the API directly. Render's free plan sleeps after about 15 idle minutes, so the first page load after a pause can take close to a minute.
+
 ### API
 
 | Route | Returns |

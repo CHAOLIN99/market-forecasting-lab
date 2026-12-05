@@ -44,7 +44,8 @@ Environment: `PRICE_PROVIDER`, `TIINGO_API_KEY`, `KLINE_MODEL_DIR`, `RATE_LIMIT_
 - No trained models or results are committed (removed 2026-12-05). The site reports the up/down model as `not_deployed`; the research dashboard has no `results/charts_data.json` until `run_experiment.py` runs.
 - The first full K-line run (2026-12-05, 181 tickers; commit `3b2b0c7`) failed the up/down gate on every horizon; validation picked epoch 0. Range and volatility passed. On 2022+ the normal odds were themselves miscalibrated for 1m/3m (ECE 0.053/0.079).
 - The v3 data plan (`docs/kline_data_plan.md`) is a draft awaiting approval. Do not download data or train for it until the owner approves.
-- Public launch needs a Tiingo key; yfinance is dev-only.
+- Public launch needs a Tiingo key; yfinance is dev-only. Hosting is set up as GitHub Pages (`.github/workflows/pages.yml`, needs repo variable `API_BASE`) + Render (`render.yaml`); not yet deployed.
+- The repo lives in OneDrive, which sometimes renames `web/dist/assets` to `assets 2` after a rebuild. Local builds then serve no JavaScript; CI builds are unaffected.
 - The training universe is today's surviving large caps (survivorship bias); the gate result applies only to that universe.
 - Research pipeline methodology issues still open (need approval): mixed log/simple returns in `sharpe_vs_bench`, forward-filled predictors, classification metrics scored on 1-day signs.
 
@@ -285,6 +286,7 @@ The research dashboard (`dashboard.html`, `js/`, `css/`) is intentionally no-bui
 - Show probabilities, ranges and track records. Never show BUY/SELL/HOLD labels or personalized advice: the audience is beginners and the site must not read as a financial adviser.
 - Model odds appear only when the horizon passed its honesty gate (`passed`), only for tickers in the model's training list, and always next to the normal odds. A failed or untested horizon shows the normal odds and says why; never show the rejected model's percentage as a headline.
 - Explain financial terms in plain English through `glossary.ts` / `<Term>`.
+- Colours come only from `web/src/palette.css` (user-chosen sage #5D866C, sand #C2A68C, linen #E6D8C3, ivory #F5F5F0, plus documented derived shades). Use role variables in `styles.css`; no hard-coded colours elsewhere. Keep text at 4.5:1 contrast or better.
 - Verify with `npx tsc -b && npx eslint . && npx vite build` in `web/`, plus a browser check of the stock, compare and learn routes.
 
 ### Chart correctness

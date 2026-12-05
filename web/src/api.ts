@@ -177,8 +177,10 @@ export interface Comparison {
   missing: string[]
 }
 
-async function getJSON<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(url, { signal })
+const API_BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/+$/, '')
+
+async function getJSON<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(API_BASE + path, { signal })
   if (!res.ok) {
     let detail = `Request failed (HTTP ${res.status})`
     try {
