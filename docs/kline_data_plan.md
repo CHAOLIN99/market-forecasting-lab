@@ -1,6 +1,6 @@
 # K-line model v3: data plan and relationship map
 
-Status: **APPROVED 2026-12-05** (decisions 1-10). Work follows section 14 one step at a time, with an owner check-in after each.
+Status: **APPROVED 2026-12-05** (decisions 1-10). Steps 1-3 of section 14 are done (PRs #10-#17); steps 4-5 run on the BYU cluster (README, "Training on the cluster").
 Drafted 2026-12-05.
 
 ## 1. Goal
@@ -339,15 +339,19 @@ say the test period is no longer completely untouched for the normal odds (CLAUD
 
 ## 14. Order of work after approval
 
-Each step ends with a check-in; nothing later starts on its own.
+On 2026-12-05 the owner waived the check-ins for steps 1-3 and asked for the work to continue step by
+step up to the point where cluster training can start; each step was merged only after CI passed.
 
 1. **Code, no data or training:** universe file with served/training-only marks, downloads for the
    new ETFs and context series, monthly-block features, both outcomes, the normal-odds shrinkage,
    the screening script, the approved speed changes. Tests with hand-checkable examples for every
-   new feature and label (timing, no look-ahead).
-2. **Download** (needs internet: login node or this Mac). Report start dates, gaps and failed tickers.
+   new feature and label (timing, no look-ahead). **Done** (PRs #10-#14).
+2. **Download** (needs internet: login node or this Mac). Report start dates, gaps and failed tickers. **Done** (section 6, PR #15).
 3. **Screening (section 5):** simple logistic fits on training data, scored on validation. These are
    cheap regressions, not network training, and touch no test data. Results go into section 7, and
-   the owner approves the final input list.
-4. **Small sweep** on 20-40 tickers to pick settings (validation only).
-5. **One full cluster run.** The honesty gate on 2022+ decides what reaches the site.
+   the owner approves the final input list. **Done** (section 7, PRs #16-#17; the owner waived approval).
+4. **Small sweep** on 20-40 tickers to pick settings (validation only): `scripts/sbatch_kline_sweep.sh`.
+   Rule, fixed before it runs: take the setting with the lowest best validation log loss; if every
+   setting's best epoch is 0 (none beats the normal odds), keep the defaults.
+5. **One full cluster run** (`scripts/sbatch_kline.sh` plus the sweep's flags). The honesty gate on
+   2022+ decides what reaches the site.

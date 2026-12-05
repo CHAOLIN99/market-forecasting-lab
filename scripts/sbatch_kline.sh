@@ -14,7 +14,7 @@
 #     sbatch scripts/sbatch_kline.sh                      # defaults
 #     sbatch scripts/sbatch_kline.sh --d-model 96 --layers 3
 #     sbatch scripts/sbatch_kline.sh --optimizer muon       # the sweep's winning flags (sbatch_kline_sweep.sh)
-# Afterwards commit saved_models/kline/ (model.onnx, meta.json, report.md; model.pt is optional).
+# Afterwards read saved_models/kline/report.md (README, "Training on the cluster").
 
 set -euo pipefail
 cd "${SLURM_SUBMIT_DIR:-$(dirname "${BASH_SOURCE[0]}")/..}"
