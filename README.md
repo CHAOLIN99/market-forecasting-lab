@@ -2,12 +2,15 @@
 
 Two projects share this repository and one Python environment: **Candle Compass**, a website that shows beginners calibrated up/down odds for US stocks, and a **research pipeline** that tests next-day return forecasts for five tech stocks. No trained models or results are committed right now; see [Status](#status).
 
+**Candle Compass link:** <https://chaolin99.github.io/market-forecasting-lab/> (not live yet: the first deploy is waiting on the setup steps in [Host it](#host-it-github-pages--render)).
+
 ## Status
 
 Trained models and results were removed on 2026-12-05. The research results predated fixes to ensemble fitting and baseline alignment, and the first K-line model is being replaced under a new data plan ([docs/kline_data_plan.md](docs/kline_data_plan.md)). Until the next training runs:
 
 - the Candle Compass site works but reports the up/down model as not deployed (chart analysis and similar-chart odds still work);
-- the research dashboard shows "Dashboard data not found" until `run_experiment.py` regenerates `results/`.
+- the research dashboard shows "Dashboard data not found" until `run_experiment.py` regenerates `results/`;
+- hosting is set up (GitHub Pages for the site, Render for the API, merged in pull request #1 on 2026-12-05) but not deployed: Pages is not turned on, the `API_BASE` variable is not set, and the Render service and Tiingo key don't exist yet, so the first deploy run failed at its `API_BASE` check.
 
 The first K-line run (2026-12-05, 181 tickers) is in git history (commit `3b2b0c7`). It failed the gate on all three horizons: validation picked epoch 0, so its up/down odds equalled the normal odds (test AUC 0.49–0.50). Its likely range (79–81% test coverage) and volatility forecast passed. The normal odds themselves were not well calibrated on 2022+ for 1 month and 3 months (ECE 0.053 and 0.079).
 
@@ -23,6 +26,7 @@ An interactive website (React + FastAPI). Pick any stock or fund and it shows:
 - **Risk:** volatility, worst fall from a peak, beta, and "$1,000 invested" compared with the S&P 500.
 - **Pattern check:** how often each candlestick pattern was actually followed by a rise on that stock.
 - **My list together:** correlation and diversification across the user's watchlist, which is saved in the browser.
+- **Light and dark mode** in one palette: sage `#5D866C`, sand `#C2A68C`, linen `#E6D8C3` and ivory `#F5F5F0`.
 
 The original research pipeline (per-ticker next-day forecasting) is described from section 1 on. The deep-learning up/down model is described in [Up/down model](#updown-model-deep-learning).
 
@@ -53,6 +57,7 @@ FastAPI serves the built site from `web/dist` and the API under `/api`.
 | `RATE_LIMIT_PER_MIN` | Per-IP limit on `/api/*` (default 60). In-memory, so it applies per worker process |
 | `TRUST_PROXY` | `1` to take the client IP from `X-Forwarded-For` when behind a reverse proxy |
 | `ALLOWED_ORIGINS` | Comma-separated CORS origins, only needed if the site and API are on different origins |
+| `VITE_API_BASE` | Frontend build only: origin of the API when the site is hosted elsewhere (GitHub Pages). Empty means same origin |
 
 **Data licensing:** Yahoo's terms don't allow redistributing its data on a public website. Use a provider whose plan covers display to the public (Tiingo is wired in, and `api/providers.py` shows how to add another) before launching.
 
@@ -62,9 +67,15 @@ The site (static files) goes on GitHub Pages and the API on Render, because Page
 
 1. **API on Render.** In Render, choose New → Blueprint and select this repository; it reads [render.yaml](render.yaml). Enter `TIINGO_API_KEY` and set `ALLOWED_ORIGINS` to the Pages origin (`https://<github-user>.github.io`, no path). Check that `https://<service>.onrender.com/api/health` returns `{"ok":true,"provider":"tiingo"}`.
 2. **Site on GitHub Pages.** In the repository settings, set Pages → Source to "GitHub Actions", and add a repository variable `API_BASE` (Settings → Secrets and variables → Actions → Variables) with the Render origin, e.g. `https://<service>.onrender.com`.
-3. Push to `main` (or run the "Deploy site to GitHub Pages" workflow). The site is then at `https://<github-user>.github.io/<repository>/`.
+3. Push to `main` (or run the "Deploy site to GitHub Pages" workflow). The site is then at `https://<github-user>.github.io/<repository>/`; for this repository that is <https://chaolin99.github.io/market-forecasting-lab/>.
 
 The workflow builds with `--base /<repository>/` and `VITE_API_BASE=$API_BASE`, so the browser calls the API directly. Render's free plan sleeps after about 15 idle minutes, so the first page load after a pause can take close to a minute.
+
+To check a Pages-style build locally, build with `VITE_API_BASE=http://127.0.0.1:8000 npx vite build --base /market-forecasting-lab/` in `web/`, run the API with `ALLOWED_ORIGINS=http://localhost:4173`, and serve the build from a folder named `market-forecasting-lab` on port 4173. This repository sits in OneDrive, which sometimes renames `web/dist/assets` to `assets 2` after a rebuild; if a local build shows a blank page, rename it back. Builds on GitHub are not affected.
+
+### Colours
+
+Every colour comes from [web/src/palette.css](web/src/palette.css): the four palette colours plus a few documented shades. A deeper sage (`#4A6B56`) is used for small text and buttons, because sage itself is 4.1:1 on white and text needs 4.5:1. A terracotta (`#A84F3A`) marks "down", because the palette has no red. Dark mode uses darker shades of the same colours. `web/src/styles.css` maps these onto role variables (`--up`, `--accent`, ...); change a colour in `palette.css`, not in components.
 
 ### API
 
@@ -366,7 +377,9 @@ None of these are committed at the moment (see [Status](#status)); a full `run_e
 ├── results/               # metrics + dashboard payload + static PNG charts
 ├── api/                   # Candle Compass FastAPI app (providers, chart analysis, routes)
 ├── kline_model/           # K-line up/down model: features, splits, model, honesty gate, training, ONNX inference
-├── web/                   # Candle Compass React + Vite frontend
+├── web/                   # Candle Compass React + Vite frontend (colours in web/src/palette.css)
+├── render.yaml            # Render blueprint for the Candle Compass API
+├── .github/workflows/     # pages.yml: builds web/ and deploys it to GitHub Pages
 └── tests/                 # pytest suite for api/, kline_model/ and the research baselines/ensembles
 ```
 
