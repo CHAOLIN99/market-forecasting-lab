@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { go, useRoute, useTheme, useWatchlist } from './hooks'
+import { EXAMPLES, go, useRoute, useTheme, useWatchlist } from './hooks'
 import { SearchBox } from './components/SearchBox'
 import { StockPage } from './pages/StockPage'
 import { ComparePage } from './pages/ComparePage'
@@ -19,30 +19,70 @@ function Home({ list }: { list: string[] }) {
   useEffect(() => {
     document.title = 'Candle Compass'
   }, [])
+  const extra = list.filter((s) => !EXAMPLES.some((e) => e.symbol === s))
   return (
     <div className="home">
       <h1>Understand a stock before you buy it.</h1>
       <p className="lead">
-        Pick any company. We read its candlestick chart in plain English, show how risky it has been, and tell you how often charts like
-        today's went up or down afterward, along with an honest check of whether those odds have been any good.
+        No experience needed. Pick a company and we explain, in plain English, how its price has moved, how bumpy the ride has been,
+        and what usually happened next, with an honest note on how much to trust it.
       </p>
-      {list.length > 0 && (
-        <div className="quick">
-          <span className="muted">Start with one from your list:</span>
-          {list.map((s) => (
-            <a key={s} className="btn" href={`#/stock/${s}`}>
-              {s}
-            </a>
-          ))}
-        </div>
-      )}
+
+      <div className="home-search">
+        <label className="home-search-label" htmlFor="home-search">
+          Which company are you curious about?
+        </label>
+        <SearchBox big id="home-search" onPick={(s) => go(`/stock/${s}`)} />
+      </div>
+
+      <div className="quick">
+        <span className="muted">Or try one:</span>
+        {EXAMPLES.map((e) => (
+          <a key={e.symbol} className="btn example" href={`#/stock/${e.symbol}`}>
+            {e.name} <span className="muted">{e.symbol}</span>
+          </a>
+        ))}
+        {extra.map((s) => (
+          <a key={s} className="btn example" href={`#/stock/${s}`}>
+            {s}
+          </a>
+        ))}
+      </div>
+
+      <section aria-labelledby="how-title">
+        <h2 id="how-title">How it works</h2>
+        <ol className="how">
+          <li>
+            <span className="how-n" aria-hidden="true">1</span>
+            <div>
+              <strong>Pick a company</strong>
+              <p className="muted small">Search by name. The short code next to it (like AAPL for Apple) is its ticker.</p>
+            </div>
+          </li>
+          <li>
+            <span className="how-n" aria-hidden="true">2</span>
+            <div>
+              <strong>Read "At a glance"</strong>
+              <p className="muted small">Three answers at the top: how it did last year, how bumpy it is, and how often it rose in a month.</p>
+            </div>
+          </li>
+          <li>
+            <span className="how-n" aria-hidden="true">3</span>
+            <div>
+              <strong>Dig deeper only if you want</strong>
+              <p className="muted small">The chart, risk details and track records sit below. Underlined words explain themselves when you tap them.</p>
+            </div>
+          </li>
+        </ol>
+      </section>
+
       <div className="home-cards">
-        <a className="card link-card" href="#/learn">
-          <h2>New to this?</h2>
-          <p className="muted">Learn to read a candlestick and the handful of terms you actually need.</p>
+        <a className="card link-card start" href="#/learn">
+          <h2>Never invested before? Start here</h2>
+          <p className="muted">A 3-minute guide: what a stock is, how to read a candle, and the few words you actually need.</p>
         </a>
         <a className="card link-card" href="#/compare">
-          <h2>Check your mix</h2>
+          <h2>Compare my list</h2>
           <p className="muted">See whether the stocks you picked spread out your risk or all move together.</p>
         </a>
       </div>
@@ -56,6 +96,20 @@ export default function App() {
   const { list, add, remove } = useWatchlist()
   const [banner, setBanner] = useState(() => !readBannerDismissed())
   const current = route.page === 'stock' ? route.symbol : null
+
+  // "/" jumps to the search box, as on many sites; ignored while typing in a field.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || t.closest('input, textarea, select, [contenteditable="true"]')) return
+      const input = document.querySelector<HTMLInputElement>('.topbar .search input')
+      if (!input) return
+      e.preventDefault()
+      input.focus()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
 
   const dismissBanner = () => {
     setBanner(false)
@@ -76,8 +130,12 @@ export default function App() {
         </a>
         <SearchBox onPick={(s) => go(`/stock/${s}`)} />
         <nav className="nav" aria-label="Main">
-          <a href="#/compare" className={route.page === 'compare' ? 'on' : ''}>My list together</a>
-          <a href="#/learn" className={route.page === 'learn' ? 'on' : ''}>Learn</a>
+          <a href="#/compare" className={route.page === 'compare' ? 'on' : ''} aria-current={route.page === 'compare' ? 'page' : undefined}>
+            Compare my list
+          </a>
+          <a href="#/learn" className={route.page === 'learn' ? 'on' : ''} aria-current={route.page === 'learn' ? 'page' : undefined}>
+            Learn the basics
+          </a>
           <button type="button" className="icon-btn" onClick={toggle} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>
             {theme === 'dark' ? '☀' : '☾'}
           </button>
@@ -98,7 +156,7 @@ export default function App() {
       <div className="layout">
         <aside className="watchlist" aria-label="My list">
           <h2>My list</h2>
-          {list.length === 0 && <p className="muted small">Search above to add stocks.</p>}
+          {list.length === 0 && <p className="muted small">Empty. Open a stock and press "Save to my list".</p>}
           <ul>
             {list.map((s) => (
               <li key={s} className={current === s ? 'on' : ''}>

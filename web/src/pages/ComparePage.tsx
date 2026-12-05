@@ -16,7 +16,7 @@ export function ComparePage({ symbols }: { symbols: string[] }) {
   const [state, setState] = useState<{ status: 'loading' | 'error' | 'ok'; data?: Comparison; message?: string }>({ status: 'loading' })
 
   useEffect(() => {
-    document.title = 'My list together · Candle Compass'
+    document.title = 'Compare my list · Candle Compass'
     const list = key ? key.split(',') : []
     if (list.length < 2) return
     setState({ status: 'loading' })
@@ -70,7 +70,7 @@ export function ComparePage({ symbols }: { symbols: string[] }) {
     <div className="stock">
       <header className="stock-head">
         <div>
-          <h1>My list, together</h1>
+          <h1>Compare my list</h1>
           <p className="muted">How your picks moved together over the past year ({d.days} trading days).</p>
         </div>
       </header>

@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { api, type SearchHit } from '../api'
 
 // Type a company name or ticker; pick a result to open it.
-export function SearchBox({ onPick }: { onPick: (symbol: string) => void }) {
+export function SearchBox({ onPick, big = false, id }: { onPick: (symbol: string) => void; big?: boolean; id?: string }) {
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<SearchHit[]>([])
   const [active, setActive] = useState(0)
   const [open, setOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [searching, setSearching] = useState(false)
+  const listId = useId()
   const boxRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -15,8 +17,10 @@ export function SearchBox({ onPick }: { onPick: (symbol: string) => void }) {
     if (query.length < 1) {
       setHits([])
       setError(null)
+      setSearching(false)
       return
     }
+    setSearching(true)
     const ctrl = new AbortController()
     const timer = window.setTimeout(() => {
       api
@@ -24,10 +28,14 @@ export function SearchBox({ onPick }: { onPick: (symbol: string) => void }) {
         .then((r) => {
           setHits(r.results)
           setActive(0)
-          setError(r.results.length ? null : 'No stocks or funds found.')
+          setError(r.results.length ? null : 'Nothing found. Check the spelling, or try the company name (for example "Coca-Cola").')
+          setSearching(false)
         })
         .catch((e: Error) => {
-          if (e.name !== 'AbortError') setError(e.message)
+          if (e.name !== 'AbortError') {
+            setError(e.message)
+            setSearching(false)
+          }
         })
     }, 250)
     return () => {
@@ -52,11 +60,13 @@ export function SearchBox({ onPick }: { onPick: (symbol: string) => void }) {
   }
 
   return (
-    <div className="search" ref={boxRef}>
+    <div className={`search ${big ? 'search-big' : ''}`} ref={boxRef}>
       <input
+        id={id}
         type="search"
-        placeholder="Search a company or ticker…"
-        aria-label="Search a company or ticker"
+        placeholder={big ? 'Company name, like Apple' : 'Search a company or ticker (press /)'}
+        aria-label={id ? undefined : 'Search a company or ticker'}
+        aria-keyshortcuts={big ? undefined : '/'}
         value={q}
         onChange={(e) => {
           setQ(e.target.value)
@@ -80,16 +90,21 @@ export function SearchBox({ onPick }: { onPick: (symbol: string) => void }) {
         }}
         role="combobox"
         aria-expanded={open && hits.length > 0}
-        aria-controls="search-results"
+        aria-controls={listId}
         aria-autocomplete="list"
-        aria-activedescendant={open && hits[active] ? `search-opt-${active}` : undefined}
+        aria-activedescendant={open && hits[active] ? `${listId}-${active}` : undefined}
       />
-      {open && (hits.length > 0 || error) && (
-        <ul className="search-results" id="search-results" role="listbox">
+      {open && hits.length === 0 && (searching || error) && (
+        <div className="search-results search-msg" role="status">
+          {searching ? 'Searching…' : error}
+        </div>
+      )}
+      {open && hits.length > 0 && (
+        <ul className="search-results" id={listId} role="listbox">
           {hits.map((h, i) => (
             <li
               key={h.symbol}
-              id={`search-opt-${i}`}
+              id={`${listId}-${i}`}
               role="option"
               aria-selected={i === active}
               className={i === active ? 'active' : ''}
@@ -104,7 +119,6 @@ export function SearchBox({ onPick }: { onPick: (symbol: string) => void }) {
               <span className="ex">{h.kind === 'ETF' ? 'Fund' : h.exchange}</span>
             </li>
           ))}
-          {error && hits.length === 0 && <li className="muted">{error}</li>}
         </ul>
       )}
     </div>

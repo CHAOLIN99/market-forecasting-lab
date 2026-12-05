@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 
 const WATCHLIST_KEY = 'cc.watchlist.v1'
-const DEFAULT_WATCHLIST = ['SPY', 'AAPL', 'MSFT', 'NVDA']
+// Well-known names a first-time visitor can recognise; also the starting watchlist.
+export const EXAMPLES = [
+  { symbol: 'SPY', name: 'S&P 500 fund' },
+  { symbol: 'AAPL', name: 'Apple' },
+  { symbol: 'MSFT', name: 'Microsoft' },
+  { symbol: 'NVDA', name: 'Nvidia' },
+]
+const DEFAULT_WATCHLIST = EXAMPLES.map((e) => e.symbol)
 
 function readList(): string[] {
   try {

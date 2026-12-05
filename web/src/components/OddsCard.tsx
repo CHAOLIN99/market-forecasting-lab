@@ -63,6 +63,12 @@ export function OddsCard({ data }: { data: Analysis }) {
   const v = verdict(tr)
   // Similar-chart odds lead only when their track record passed; otherwise the normal odds lead.
   const lead = tr?.passed === true
+  const verdictBox = (
+    <div className={`verdict ${v.tone}`} role="note">
+      <strong>{v.tone === 'ok' ? 'Some evidence' : 'Weak evidence'}</strong>
+      <span>{v.text}</span>
+    </div>
+  )
 
   return (
     <section className="card odds-card" aria-labelledby="odds-title">
@@ -78,6 +84,10 @@ export function OddsCard({ data }: { data: Analysis }) {
           ))}
         </div>
       </div>
+      <p className="muted small">
+        Not a prediction. We find the past moments when this stock's chart looked most like today's and count how often the price was
+        higher afterward.
+      </p>
 
       {sim && sim.available && sim.prob_up !== undefined ? (
         <>
@@ -132,6 +142,7 @@ export function OddsCard({ data }: { data: Analysis }) {
             <span><i className="dot down-bg" /> lower</span>
             {lead && <span><i className="tick" /> normal odds</span>}
           </div>
+          {verdictBox}
 
           {sim.range && (
             <div className="range-block">
@@ -159,11 +170,8 @@ export function OddsCard({ data }: { data: Analysis }) {
           This stock was higher after {label} in {pct(normal.prob_up)} of all past periods.
         </p>
       )}
+      {!(sim && sim.available && sim.prob_up !== undefined) && verdictBox}
 
-      <div className={`verdict ${v.tone}`} role="note">
-        <strong>{v.tone === 'ok' ? 'Some evidence' : 'Weak evidence'}</strong>
-        <span>{v.text}</span>
-      </div>
       <TrackRecord data={data} />
     </section>
   )

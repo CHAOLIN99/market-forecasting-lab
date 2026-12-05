@@ -9,6 +9,8 @@ import { Readings } from '../components/Readings'
 import { RiskCard } from '../components/RiskCard'
 import { PatternsCard } from '../components/PatternsCard'
 import { ModelCard } from '../components/ModelCard'
+import { AtAGlance } from '../components/AtAGlance'
+import { Term } from '../components/Term'
 
 // Analyses are cached for the session so switching between watchlist stocks is instant.
 const cache = new Map<string, Analysis>()
@@ -69,14 +71,20 @@ export function StockPage({
       <div className="page-state error" role="alert">
         <h2>Couldn't load {symbol}</h2>
         <p>{state.message}</p>
-        <button type="button" className="btn primary" onClick={() => setAttempt((a) => a + 1)}>
-          Try again
-        </button>
+        <p className="muted">Not sure of the ticker? Search by company name in the box at the top.</p>
+        <div className="page-actions">
+          <button type="button" className="btn primary" onClick={() => setAttempt((a) => a + 1)}>
+            Try again
+          </button>
+          <a className="btn" href="#/">Back to start</a>
+        </div>
       </div>
     )
   }
 
   const d = state.data
+  // A working model forecast is the main result; a status note ("not deployed yet") is not, so it goes last.
+  const modelActive = d.model.status === 'ok'
   return (
     <div className="stock">
       <header className="stock-head">
@@ -86,19 +94,29 @@ export function StockPage({
           </h1>
           <p className="price-line">
             <span className="price">{money(d.last_close)}</span>
+            <span className="muted">
+              per <Term k="share">share</Term>
+            </span>
             {d.change_1d !== null && (
               <span className={d.change_1d >= 0 ? 'up' : 'down'}>{pct(d.change_1d, 2, true)} on the last trading day</span>
             )}
             <span className="muted">Close of {longDate(d.as_of)}</span>
           </p>
         </div>
-        <button type="button" className={`btn ${inWatchlist ? '' : 'primary'}`} onClick={onToggleWatch}>
-          {inWatchlist ? '★ In my list' : '☆ Add to my list'}
+        <button
+          type="button"
+          className={`btn ${inWatchlist ? '' : 'primary'}`}
+          aria-pressed={inWatchlist}
+          title={inWatchlist ? 'Click to remove it from your list' : undefined}
+          onClick={onToggleWatch}
+        >
+          {inWatchlist ? '★ Saved to my list' : '☆ Save to my list'}
         </button>
       </header>
 
+      <AtAGlance data={d} />
       <KLineChart data={d} theme={theme} />
-      <ModelCard data={d} />
+      {modelActive && <ModelCard data={d} />}
       <div className="grid-2">
         <OddsCard data={d} />
         <div className="stack">
@@ -108,6 +126,7 @@ export function StockPage({
       </div>
       <SimilarCharts data={d} />
       <PatternsCard data={d} />
+      {!modelActive && <ModelCard data={d} />}
       <p className="muted small source">
         {d.data_source} History since {longDate(d.history_start)} ({d.history_days.toLocaleString()} trading days).
       </p>
