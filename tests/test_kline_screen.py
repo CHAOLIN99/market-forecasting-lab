@@ -28,7 +28,8 @@ def test_context_inputs_use_the_previous_trading_day():
     assert x["credit_spread"].iloc[t] == pytest.approx(ctx["BAA10Y"].iloc[t - 1])
     assert x["term_spread"].iloc[t] == pytest.approx(ctx["DGS10"].iloc[t - 1] - ctx["DGS3MO"].iloc[t - 1])
     assert x["vix"].iloc[t] == pytest.approx(np.log(ctx["VIX"].iloc[t - 1] / 20))
-    assert x["oil_12m"].iloc[t] == pytest.approx(np.log(ctx["OIL"].iloc[t - 1] / ctx["OIL"].iloc[t - 1 - 252]))
+    # oil is published several days late, so it waits a week
+    assert x["oil_12m"].iloc[t] == pytest.approx(np.log(ctx["OIL"].iloc[t - 5] / ctx["OIL"].iloc[t - 5 - 252]))
     # a FRED gap (no value that day) carries the last published value forward, never a later one
     sparse = {**ctx, "BAA10Y": ctx["BAA10Y"].drop(m.index[t - 1])}
     y = F.candidate_inputs(df, m, None, sparse)
@@ -56,7 +57,8 @@ def test_negative_oil_price_gives_no_value():
     oil.iloc[300] = -37.0
     df = synthetic(400, 1).set_axis(idx)
     x = F.candidate_inputs(df, df, None, {"OIL": oil})
-    assert np.isnan(x["oil_12m"].iloc[301]) and np.isfinite(x["oil_12m"].iloc[303])
+    lag = F.CONTEXT_LAG["OIL"]
+    assert np.isnan(x["oil_12m"].iloc[300 + lag]) and np.isfinite(x["oil_12m"].iloc[300 + lag + 1])
 
 
 def test_offset_logistic_recovers_the_weight_and_ignores_the_offset():
@@ -123,3 +125,25 @@ def test_joint_check_keeps_one_of_two_duplicate_inputs():
     rows = np.arange(n)
     loo = S.joint_check(["a", "a_copy", "noise"], X, pool, y, 1, rows[: n // 2], rows[n // 2:])
     assert sum(loo[k] > 0 for k in ("a", "a_copy")) == 1
+
+
+def test_a_fixed_stock_trait_passes_alone_but_its_placebo_rejects_it():
+    # Each stock's trait sets its own up rate and never changes, so it has no timing information.
+    rng = np.random.default_rng(3)
+    n_tickers, per = 40, 2600
+    trait = np.repeat(rng.normal(size=n_tickers), per)
+    tid = np.repeat(np.arange(n_tickers), per)
+    day = np.tile(np.arange(per), n_tickers)
+    dates = (np.datetime64("2012-01-01") + day).astype("datetime64[D]")
+    n = len(trait)
+    scalars = np.zeros((n, 2), dtype=np.float32)
+    scalars[:, 1] = 0.05
+    pool = SimpleNamespace(scalars=scalars, dates=dates)
+    y = (rng.random(n) < E.sigmoid(E.logit(np.full(n, 0.55)) + 0.4 * trait)).astype(float)
+    rows = np.arange(n)
+    tr, va = rows[day < 1900], rows[day >= 1900]
+    real = S.screen_one(trait, pool, y, 1, tr, va, block_months=3, seed=0)
+    fake = S.screen_one(S.placebo(trait, tid), pool, y, 1, tr, va, block_months=3, seed=0)
+    assert real["passed"] and fake["passed"]
+    assert not S.counts(real, fake)
+    assert S.counts(real, {"passed": False}) and not S.counts({"passed": False}, {"passed": False})

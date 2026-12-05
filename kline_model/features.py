@@ -307,18 +307,21 @@ def window(f: StockFeatures, t: int) -> tuple[np.ndarray, np.ndarray, np.ndarray
 
 # Candidate inputs screened by kline_model.screen (docs/kline_data_plan.md sections 4-5). None is a
 # model input until it passes the screen. Each value at bar t uses data known at t's close; context
-# series (FRED, Yahoo futures and indexes) use the last value on or before the previous trading day,
-# because they are published late or settle at other times of day.
+# series (FRED, Yahoo futures and indexes) use the last value on or before CONTEXT_LAG trading days
+# back (default 1), because they are published late or settle at other times of day. FRED's WTI oil
+# series runs several days behind (on Saturday 2026-12-05 its last value was Tuesday's), so it waits
+# a week; the other FRED series were one trading day behind.
 CONTEXT_SERIES = ("VIX", "DGS10", "DGS3MO", "BAA10Y", "OIL", "DOLLAR", "GOLD")
+CONTEXT_LAG = {"OIL": 5}
 CANDIDATES = ("mom_12_1", "rev_5y_1y", "log_sigma", "spy_trend", "vix", "term_spread", "credit_spread",
               "small_vs_large", "dollar_12m", "oil_12m", "gold_12m")
 YEAR = TRADING_DAYS
 
 
-def lagged_on(series: pd.Series, idx: pd.DatetimeIndex) -> np.ndarray:
-    """Last value of `series` on or before the trading day before each date in idx (NaN before it starts)."""
+def lagged_on(series: pd.Series, idx: pd.DatetimeIndex, days: int = 1) -> np.ndarray:
+    """Last value of `series` on or before the trading day `days` before each date in idx (NaN before it starts)."""
     s = series[~series.index.duplicated(keep="last")].sort_index()
-    return s.reindex(idx.union(s.index)).ffill().reindex(idx).shift(1).to_numpy(float)
+    return s.reindex(idx.union(s.index)).ffill().reindex(idx).shift(days).to_numpy(float)
 
 
 def _lagged(x: np.ndarray, days: int) -> np.ndarray:
@@ -351,7 +354,7 @@ def candidate_inputs(df: pd.DataFrame, market: pd.DataFrame, small_caps: Optiona
         credit_spread   BAA10Y in percentage points, previous trading day
         small_vs_large  12-month log return of IWM minus SPY's
         dollar_12m      12-month log change of the dollar index (DX-Y.NYB), previous trading day
-        oil_12m         12-month log change of WTI oil (DCOILWTICO), previous trading day
+        oil_12m         12-month log change of WTI oil (DCOILWTICO), 5 trading days back
         gold_12m        12-month log change of gold futures (GC=F), previous trading day
     Stock-level returns are scaled by the stock's own sigma like every other input, so they are
     comparable across stocks; market-wide ones are the same for every stock on a day.
@@ -372,7 +375,7 @@ def candidate_inputs(df: pd.DataFrame, market: pd.DataFrame, small_caps: Optiona
         out["rev_5y_1y"] = _log_change(lag_y, 4 * YEAR) / (s * math.sqrt(4 * YEAR))
         out["log_sigma"] = np.log(s * math.sqrt(TRADING_DAYS))
         out["spy_trend"] = _log_change(mc, YEAR) / (ms * math.sqrt(YEAR))
-        ctx = {k: lagged_on(v, idx) for k, v in context.items()}
+        ctx = {k: lagged_on(v, idx, CONTEXT_LAG.get(k, 1)) for k, v in context.items()}
         out["vix"] = np.log(ctx["VIX"] / 20.0) if "VIX" in ctx else np.full(len(idx), np.nan)
         out["term_spread"] = ctx["DGS10"] - ctx["DGS3MO"] if {"DGS10", "DGS3MO"} <= set(ctx) else np.full(len(idx), np.nan)
         out["credit_spread"] = ctx.get("BAA10Y", np.full(len(idx), np.nan))
