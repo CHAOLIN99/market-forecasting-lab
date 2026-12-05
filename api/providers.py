@@ -14,6 +14,7 @@ columns Open, High, Low, Close, Volume, where prices are split/dividend adjusted
 
 from __future__ import annotations
 
+import logging
 import os
 import threading
 import time
@@ -23,6 +24,8 @@ from typing import Any, Callable, Dict, List, Optional, Protocol
 import httpx
 import pandas as pd
 from zoneinfo import ZoneInfo
+
+log = logging.getLogger("api")
 
 OHLCV = ["Open", "High", "Low", "Close", "Volume"]
 
@@ -159,8 +162,8 @@ class YFinanceProvider:
                 for hit in self.search(ticker, limit=5):
                     if hit.symbol.upper() == ticker.upper():
                         return hit.name
-            except ProviderError:
-                pass
+            except ProviderError as exc:
+                log.warning("name lookup for %s failed; showing the ticker: %s", ticker, exc)
             return ticker
 
         return self._names.get_or_set(ticker, fetch)

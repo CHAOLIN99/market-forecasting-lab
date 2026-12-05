@@ -134,7 +134,8 @@ def run_ticker(
     train_df, test_df = train_test_split_df(sup, ticker)
     train_df = train_df.dropna(subset=feature_cols)
     test_df = test_df.dropna(subset=feature_cols)
-    assert len(train_df) > 500 and len(test_df) > 20
+    if len(train_df) <= 500 or len(test_df) <= 20:
+        raise ValueError(f"{ticker}: {len(train_df)} train / {len(test_df)} test rows after dropping NaN features")
 
     close = ohlcv["Close"].astype(float)
 

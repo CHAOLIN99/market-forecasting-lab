@@ -79,6 +79,8 @@ export interface Risk {
     symbol: string
     name: string
     annual_volatility: number | null
+    /** stock's yearly swings divided by the benchmark's */
+    vol_ratio: number | null
     beta: number | null
     growth_of_1000: Partial<Record<'1y' | '3y' | '5y', number>>
   }

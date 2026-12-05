@@ -33,6 +33,8 @@ Two products share one repository and one Python environment:
 .venv/bin/uvicorn api.main:app --port 8000             # API (dev)
 cd web && npm run dev                                  # frontend on :5173
 cd web && npx tsc -b && npx eslint . && npx vite build # frontend checks
+cd web && npx playwright test                          # browser tests (after vite build; starts tests/e2e_api.py)
+scripts/check.sh --staged                              # every commit check (pre-commit hook: git config core.hooksPath .githooks)
 python -m kline_model.data                             # cache universe prices + VIX (needs internet; login node)
 python -m kline_model.train --limit 40 --epochs 3 --epoch-samples 60000 --out <scratch dir>  # smoke run; never overwrite saved_models/kline
 sbatch scripts/sbatch_kline.sh                         # full training on the cluster
@@ -90,7 +92,8 @@ The Candle Compass site in `web/` is the one approved exception: the user explic
 | `api/` | Candle Compass FastAPI app: providers (yfinance dev / Tiingo licensed), chart analysis, routes, rate limiting |
 | `kline_model/` | Pooled K-line up/down model: features, dataset/splits, model, evaluation + honesty gate, training, ONNX inference |
 | `web/` | Candle Compass React frontend (Vite dev server proxies `/api` to 127.0.0.1:8000) |
-| `tests/` | pytest suite for `api/` and `kline_model/` (`.venv/bin/python -m pytest tests -q`) |
+| `tests/` | pytest suite for `api/` and `kline_model/` (`.venv/bin/python -m pytest tests -q`); `fixtures.py` synthetic prices; `e2e_api.py` API for browser tests |
+| `web/e2e/` | Playwright browser tests (`site.spec.ts` synthetic data, `live.spec.ts` deployed site) |
 | `scripts/sbatch_kline.sh` | Slurm job for `python -m kline_model.train` |
 
 Treat current implementation and configuration as authoritative if documentation and code disagree. Check before assuming a documented behavior still exists.
@@ -367,15 +370,20 @@ Prohibited behavior:
 - Write the shortest clear version: no filler adjectives ("robust", "seamless", "comprehensive"), no marketing tone, no summary paragraph repeating the list above it.
 - Tests assert behavior that matters and would fail if it broke. A test that only checks "it runs" needs a comment saying why that is enough.
 
-### Slop check before finishing
+### Before every commit
 
-Run these on the files you touched and fix what they report:
+A commit records only code that is already clean. Nothing is committed "to clean up later".
 
-```bash
-uvx ruff check --select F,B,SIM --ignore B905,SIM105 --exclude web,.venv .       # unused code, risky patterns
-cd web && npx eslint . && npx tsc -b                                               # frontend
-git diff                                                                           # read every line you are adding
-```
+1. **Clean the change.** Re-read `git diff --cached` line by line and delete what a reviewer would delete: redundant or duplicated code (reuse the existing helper instead), dead branches, unused parameters, wrappers that only forward a call, comments that restate the code or narrate history, and docs that no longer match the code.
+2. **Match the repository.** Use the patterns already in the touched area (paths, logging, error types, naming, palette variables, `<Term>`); do not introduce a second way of doing something the repo already does one way.
+3. **Review for bugs and security.** Check edge cases (empty or short data, NaN, missing benchmark, failed provider), time alignment and leakage, and the protections in section 8 (input validation, rate limits, generic errors, no secrets or paths in responses). Run `/code-review` on the change when it touches `api/`, `kline_model/`, model code or more than a few lines of logic, and fix what it confirms.
+4. **Run the checks.** `scripts/check.sh --staged` runs automatically as the pre-commit hook (enable once per clone with `git config core.hooksPath .githooks`). It blocks:
+   - from the added lines (`scripts/check_diff.py`): lint or type suppressions without a same-line reason, debug statements, TODO/FIXME, silent `except: pass/continue`, comments that narrate history ("now", "fixed", "updated", "Step 1"), commented-out code, secrets, and committed `.env`/key/model-artifact files;
+   - `ruff check .` with `ruff.toml` (unused code, bug patterns, named lambdas, bandit security rules) and `pytest tests` when Python changes;
+   - `tsc`, `eslint` and `vite build` when `web/` changes.
+5. **Never bypass it.** No `git commit --no-verify`, no weakening `ruff.toml`, `check_diff.py` or a test to get a green run. A false positive is fixed in the checker with a test in `tests/test_check_diff.py`. CI (`.github/workflows/ci.yml`) runs the same script, the full pytest suite and the Playwright browser tests (`web/e2e/`) on every pull request and merge to `main`, so a skipped hook still cannot merge. A change to a page, route or API field updates `web/e2e/site.spec.ts` in the same commit.
+
+A number shown in both the site and the API (a ratio, a rate, a share) is computed once in `api/` and sent; components display it, never recompute it.
 
 A small, transparent implementation with independent checks is better than sophisticated code whose correctness cannot be established.
 

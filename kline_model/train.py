@@ -28,6 +28,7 @@ import torch
 from sklearn.linear_model import LogisticRegression
 
 from kline_model import dataset as D
+from kline_model import bootstrap as B
 from kline_model import evaluate as E
 from kline_model import features as F
 from kline_model.data import read_universe
@@ -110,7 +111,9 @@ def train(args: argparse.Namespace, pool: D.Pool, dev: torch.device) -> KLineNet
         v = float(np.mean(np.abs(pred["logvol"][mv] - lv[mv])))
         return ll, args.w_quantile * q + args.w_vol * v
 
-    snap = lambda: {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}  # noqa: E731
+    def snap() -> Dict[str, torch.Tensor]:
+        return {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+
     # Epoch 0: the untrained up/down head predicts exactly the normal odds. Training must beat this.
     best, _ = validate()
     best_state, best_epoch = snap(), 0
@@ -204,8 +207,8 @@ def evaluate_all(model: KLineNet, pool: D.Pool, dev: torch.device, args: argpars
 
         m_sum = E.summarize(p_model, y)
         n_sum = E.summarize(p_normal, y)
-        boot = E.month_block_bootstrap(p_model, p_normal, y, pool.dates[te][mt],
-                                       block_months=E.BLOCK_MONTHS[key], seed=args.seed)
+        boot = B.month_block_bootstrap(p_model, p_normal, y, pool.dates[te][mt],
+                                       block_months=B.BLOCK_MONTHS[key], seed=args.seed)
         q = pt["quant"][mt, j]
         rz = pool.ret_z[te][mt, j]
         lo = q[:, 1] - k * (q[:, 1] - q[:, 0])
@@ -236,7 +239,7 @@ def evaluate_all(model: KLineNet, pool: D.Pool, dev: torch.device, args: argpars
     err_none = np.abs(lv[mlv])
     err_typ = np.abs(typical - lv[mlv])
     best_base = err_typ if err_typ.mean() <= err_none.mean() else err_none
-    vboot = E.block_bootstrap(best_base - err_model, pool.dates[te][mlv], block_months=1, seed=args.seed)
+    vboot = B.block_bootstrap(best_base - err_model, pool.dates[te][mlv], block_months=1, seed=args.seed)
     mae_model = float(err_model.mean())
     vol = {
         "mae_model": mae_model,
@@ -245,7 +248,7 @@ def evaluate_all(model: KLineNet, pool: D.Pool, dev: torch.device, args: argpars
         "typical_log_ratio": typical,
         "corr": float(np.corrcoef(pt["logvol"][mlv], lv[mlv])[0, 1]) if mlv.sum() > 2 else float("nan"),
         "bootstrap": vboot,
-        "passed": bool(mae_model < 0.95 * float(best_base.mean()) and vboot["win_share"] >= E.MIN_BOOT_WIN),
+        "passed": bool(mae_model < 0.95 * float(best_base.mean()) and vboot["win_share"] >= B.MIN_BOOT_WIN),
     }
     return {"horizons": results, "calibration": calibration, "volatility": vol}
 
@@ -309,8 +312,8 @@ def write_report(meta: Dict, path: Path) -> None:
             f"{'PASS' if r['gate']['passed'] else 'fail'} |"
         )
     lines += ["", "Gate: lower Brier and log loss than the normal odds, ECE <= "
-              f"{E.MAX_ECE}, and better in >= {E.MIN_BOOT_WIN:.1%} of block-bootstrap resamples (blocks of "
-              f"{E.BLOCK_MONTHS} months per horizon).", ""]
+              f"{E.MAX_ECE}, and better in >= {B.MIN_BOOT_WIN:.1%} of block-bootstrap resamples (blocks of "
+              f"{B.BLOCK_MONTHS} months per horizon).", ""]
     for key, r in meta["evaluation"]["horizons"].items():
         if not r.get("available"):
             continue

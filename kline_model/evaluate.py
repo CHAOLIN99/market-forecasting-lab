@@ -20,11 +20,7 @@ import numpy as np
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
 
-# Re-exported: the gate and train.py use these through this module.
-from kline_model.bootstrap import BLOCK_MONTHS as BLOCK_MONTHS
-from kline_model.bootstrap import MIN_BOOT_WIN as MIN_BOOT_WIN
-from kline_model.bootstrap import block_bootstrap as block_bootstrap
-from kline_model.bootstrap import month_block_bootstrap as month_block_bootstrap
+from kline_model.bootstrap import MIN_BOOT_WIN
 
 MAX_ECE = 0.03
 RANGE_COVERAGE = (0.74, 0.86)  # the 10th-90th percentile band must hold ~80% of outcomes

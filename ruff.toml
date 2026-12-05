@@ -1,0 +1,9 @@
+extend-exclude = ["web", "data"]
+
+[lint]
+# F: unused code; B: likely bugs; SIM: needless complexity; E731: named lambdas; S: security (bandit).
+select = ["F", "B", "SIM", "E731", "S"]
+ignore = ["B905", "SIM105"]
+
+[lint.per-file-ignores]
+"tests/**" = ["S101"]

@@ -1,0 +1,82 @@
+# Runs on every pull request and after every merge to main:
+#   checks: scripts/check.sh (diff slop/secret check, ruff, frontend lint/build) and the full
+#           pytest suite (unit tests for api/, kline_model/, the research models, and API route tests);
+#   e2e:    Playwright browser tests of the built site against the real API code with synthetic prices.
+# The deployed site is smoke-tested after each deploy in pages.yml.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install Python dependencies (CPU torch)
+        run: |
+          pip install --extra-index-url https://download.pytorch.org/whl/cpu \
+            -r requirements.txt -r api/requirements.txt ruff
+      - name: Install web dependencies
+        run: npm ci --prefix web
+      - name: Check every change since the base
+        env:
+          PYTHON: python
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # A new branch has no usable "before" commit; fall back to the repository's first commit.
+          if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then BASE=$(git rev-list --max-parents=0 HEAD); fi
+          scripts/check.sh --base "$BASE"
+      - name: Unit and API tests
+        run: python -m pytest tests -q
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install API dependencies
+        run: pip install -r api/requirements.txt
+      - name: Install web dependencies and browser
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Build the site
+        working-directory: web
+        run: npx vite build
+      - name: Browser tests (desktop and mobile)
+        working-directory: web
+        env:
+          E2E_PYTHON: python
+        run: npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: web/playwright-report
+          retention-days: 7

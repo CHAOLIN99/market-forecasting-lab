@@ -42,7 +42,13 @@ uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -r requi
 cd web && npm install && npm run dev                     # site on http://localhost:5173 (proxies /api)
 ```
 
+Checks: `scripts/check.sh --staged` runs the diff slop/secret check, `ruff` (`ruff.toml`), the tests and the frontend checks for what you are committing. Enable it as a pre-commit hook once per clone with `git config core.hooksPath .githooks`; CI (`.github/workflows/ci.yml`) runs it on every pull request and merge.
+
 Tests: `.venv/bin/python -m pytest tests`. They run offline with synthetic prices and include a check that the odds at a date don't change when later prices change.
+
+Browser tests (Playwright, `web/e2e/`): `cd web && npx playwright install chromium && npx vite build && npx playwright test`. They start `tests/e2e_api.py` (the real API with synthetic prices) and `vite preview`, then check the home, stock, compare and learn pages on desktop and mobile. `E2E_BASE_URL=<site url> npx playwright test` runs the smoke tests in `web/e2e/live.spec.ts` against a deployed site instead.
+
+CI: `.github/workflows/ci.yml` runs the checks, the unit/API tests and the browser tests on every pull request and merge to `main`; `pages.yml` deploys the site after every merge and then smoke-tests the live site.
 
 ### Run it (production)
 
@@ -368,7 +374,7 @@ None of these are committed at the moment (see [Status](#status)); a full `run_e
 ├── fetch_data.py          # pre-download all inputs into data/ (for offline compute nodes)
 ├── run_experiment.py      # orchestrates training + evaluation + dashboard export
 ├── dl_experiments.py      # deep-learning experiment sweeps
-├── scripts/               # setup.sh + Slurm job scripts (sbatch_*.sh)
+├── scripts/               # setup.sh, Slurm job scripts (sbatch_*.sh), check.sh + check_diff.py (commit checks)
 ├── evaluate.py            # metric computation (RMSE/mean, dir acc, Sharpe, drawdown, R²)
 ├── report.py              # renders report.md from results/results_all.csv
 ├── server.py              # local server: dashboard files + /api/* prediction routes
@@ -395,7 +401,9 @@ None of these are committed at the moment (see [Status](#status)); a full `run_e
 ├── web/                   # Candle Compass React + Vite frontend (colours in web/src/palette.css)
 ├── render.yaml            # Render blueprint for the Candle Compass API
 ├── Dockerfile             # the Candle Compass API as a container (local runs, Docker hosts)
-├── .github/workflows/     # pages.yml: builds web/ and deploys it to GitHub Pages
+├── .github/workflows/     # ci.yml: checks, unit/API and browser tests; pages.yml: deploy + live smoke test
+├── .githooks/pre-commit   # runs scripts/check.sh --staged
+├── ruff.toml              # Python lint rules used by the checks
 └── tests/                 # pytest suite for api/, kline_model/ and the research baselines/ensembles
 ```
 

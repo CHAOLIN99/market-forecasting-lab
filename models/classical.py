@@ -23,7 +23,7 @@ USE_HGB_AS_XGB = sys.version_info >= (3, 14)
 try:
     from xgboost import XGBRegressor
 except ImportError:
-    XGBRegressor = None  # type: ignore
+    XGBRegressor = None
     USE_HGB_AS_XGB = True
 
 try:

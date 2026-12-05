@@ -110,7 +110,9 @@ def detect_patterns(df: pd.DataFrame) -> Dict[str, np.ndarray]:
     # 5-day trend before the bar (known at that bar's open)
     prior = pd.Series(c).shift(1)
     trend5 = (prior / pd.Series(c).shift(6) - 1).to_numpy()
-    prev = lambda a: np.concatenate([[np.nan], a[:-1]])  # noqa: E731
+    def prev(a: np.ndarray) -> np.ndarray:
+        return np.concatenate([[np.nan], a[:-1]])
+
     pb, po, pc = prev(body), prev(o), prev(c)
     prev_bull, prev_bear = prev(bull.astype(float)) == 1, prev(bear.astype(float)) == 1
     with np.errstate(invalid="ignore"):
@@ -491,10 +493,12 @@ def risk_profile(df: pd.DataFrame, bench: Optional[pd.DataFrame]) -> Dict[str, A
         for label, n in (("1y", TRADING_DAYS), ("3y", TRADING_DAYS * 3), ("5y", TRADING_DAYS * 5)):
             if label in growth and len(b) > n:
                 bgrowth[label] = _f(1000 * b.iloc[-1] / b.iloc[-n - 1], 2)
+        bench_vol = float(br.iloc[-TRADING_DAYS:].std() * math.sqrt(TRADING_DAYS))
         out["benchmark"] = {
             "symbol": BENCHMARK,
             "name": f"S&P 500 ({BENCHMARK})",
-            "annual_volatility": _f(float(br.iloc[-TRADING_DAYS:].std() * math.sqrt(TRADING_DAYS)), 4),
+            "annual_volatility": _f(bench_vol, 4),
+            "vol_ratio": _f(ann_vol / bench_vol, 3) if bench_vol > 0 else None,
             "beta": _f(beta, 3),
             "growth_of_1000": bgrowth,
         }

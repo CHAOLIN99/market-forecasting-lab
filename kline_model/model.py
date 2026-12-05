@@ -26,7 +26,8 @@ class Block(nn.Module):
 
     def __init__(self, d: int, heads: int, dropout: float) -> None:
         super().__init__()
-        assert d % heads == 0
+        if d % heads:
+            raise ValueError(f"d_model {d} is not divisible by {heads} heads")
         self.h, self.dh = heads, d // heads
         self.ln1 = nn.LayerNorm(d)
         self.qkv = nn.Linear(d, 3 * d)

@@ -37,10 +37,7 @@ export function AtAGlance({ data }: { data: Analysis }) {
   const b = r.benchmark
   const own = r.growth_of_1000['1y']
   const bench = b && b.symbol !== data.symbol ? b.growth_of_1000['1y'] : undefined
-  const ratio =
-    b && b.symbol !== data.symbol && r.annual_volatility !== null && b.annual_volatility !== null && b.annual_volatility > 0
-      ? r.annual_volatility / b.annual_volatility
-      : null
+  const ratio = b && b.symbol !== data.symbol ? b.vol_ratio : null
   const odds = monthOdds(data)
 
   return (
