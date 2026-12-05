@@ -36,6 +36,7 @@ cd web && npx tsc -b && npx eslint . && npx vite build # frontend checks
 cd web && npx playwright test                          # browser tests (after vite build; starts tests/e2e_api.py)
 scripts/check.sh --staged                              # every commit check (pre-commit hook: git config core.hooksPath .githooks)
 python -m kline_model.data                             # cache universe prices + VIX (needs internet; login node)
+python -m kline_model.screen --out results/kline_screen  # screen candidate inputs on train/validation only (CPU, no test data)
 python -m kline_model.train --limit 40 --epochs 3 --epoch-samples 60000 --out <scratch dir>  # smoke run; never overwrite saved_models/kline
 sbatch scripts/sbatch_kline.sh                         # full training on the cluster
 ```

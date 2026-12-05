@@ -153,6 +153,12 @@ def build_pool(
     return pool
 
 
+def served_rows(pool: Pool, rows: np.ndarray, served: Collection[str]) -> np.ndarray:
+    """The rows that belong to served tickers (the ones the gates and the screen are scored on)."""
+    ids = np.array([i for i, t in enumerate(pool.tickers) if t in served], dtype=pool.ticker_id.dtype)
+    return rows[np.isin(pool.ticker_id[rows], ids)]
+
+
 SHRINK_GRID = np.linspace(0.0, 1.0, 101)
 
 

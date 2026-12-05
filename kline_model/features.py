@@ -303,3 +303,85 @@ def build_labels(f: StockFeatures) -> StockLabels:
 def window(f: StockFeatures, t: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Model input for bar t: (LOOKBACK, C) daily channels, (MONTH_LOOKBACK, M) monthly blocks, (S,) scalars."""
     return f.channels[t - LOOKBACK + 1: t + 1], f.months[month_rows(t)], f.scalars[t]
+
+
+# Candidate inputs screened by kline_model.screen (docs/kline_data_plan.md sections 4-5). None is a
+# model input until it passes the screen. Each value at bar t uses data known at t's close; context
+# series (FRED, Yahoo futures and indexes) use the last value on or before the previous trading day,
+# because they are published late or settle at other times of day.
+CONTEXT_SERIES = ("VIX", "DGS10", "DGS3MO", "BAA10Y", "OIL", "DOLLAR", "GOLD")
+CANDIDATES = ("mom_12_1", "rev_5y_1y", "log_sigma", "spy_trend", "vix", "term_spread", "credit_spread",
+              "small_vs_large", "dollar_12m", "oil_12m", "gold_12m")
+YEAR = TRADING_DAYS
+
+
+def lagged_on(series: pd.Series, idx: pd.DatetimeIndex) -> np.ndarray:
+    """Last value of `series` on or before the trading day before each date in idx (NaN before it starts)."""
+    s = series[~series.index.duplicated(keep="last")].sort_index()
+    return s.reindex(idx.union(s.index)).ffill().reindex(idx).shift(1).to_numpy(float)
+
+
+def _lagged(x: np.ndarray, days: int) -> np.ndarray:
+    """x[t - days], NaN for the first `days` rows."""
+    out = np.full(len(x), np.nan)
+    if days < len(x):
+        out[days:] = x[: len(x) - days]
+    return out
+
+
+def _log_change(x: np.ndarray, days: int) -> np.ndarray:
+    """log(x[t] / x[t - days]); NaN where either value is missing or not positive (e.g. oil in April 2020)."""
+    prev = _lagged(x, days)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        out = np.log(x / prev)
+    out[~((x > 0) & (prev > 0))] = np.nan
+    return out
+
+
+def candidate_inputs(df: pd.DataFrame, market: pd.DataFrame, small_caps: Optional[pd.DataFrame],
+                     context: Dict[str, pd.Series]) -> pd.DataFrame:
+    """
+    One row per trading day of df, one column per CANDIDATES name (NaN where it can't be computed):
+        mom_12_1        log(close[t-21] / close[t-252]) / (sigma * sqrt(231)): 12-month momentum, skipping the last month
+        rev_5y_1y       log(close[t-252] / close[t-1260]) / (sigma * sqrt(1008)): years 5 to 1 back (long-term reversal)
+        log_sigma       log annualized sigma (the model already reads it; screened like the rest)
+        spy_trend       log(spy[t] / spy[t-252]) / (SPY sigma * sqrt(252))
+        vix             log(VIX / 20), previous trading day
+        term_spread     DGS10 - DGS3MO in percentage points, previous trading day
+        credit_spread   BAA10Y in percentage points, previous trading day
+        small_vs_large  12-month log return of IWM minus SPY's
+        dollar_12m      12-month log change of the dollar index (DX-Y.NYB), previous trading day
+        oil_12m         12-month log change of WTI oil (DCOILWTICO), previous trading day
+        gold_12m        12-month log change of gold futures (GC=F), previous trading day
+    Stock-level returns are scaled by the stock's own sigma like every other input, so they are
+    comparable across stocks; market-wide ones are the same for every stock on a day.
+    """
+    df = df.sort_index()
+    idx = df.index
+    c = df["Close"].to_numpy(float)
+    logc = np.log(c)
+    sigma = _rolling_sigma(pd.Series(np.diff(logc, prepend=np.nan), index=idx)).to_numpy()
+    s = np.where(sigma > 1e-6, sigma, np.nan)
+    mc = market["Close"].reindex(idx).to_numpy(float)
+    ms = _rolling_sigma(np.log(market["Close"]).diff()).reindex(idx).to_numpy(float)
+    out: Dict[str, np.ndarray] = {}
+    with np.errstate(divide="ignore", invalid="ignore"):
+        lag21 = _lagged(c, 21)
+        out["mom_12_1"] = _log_change(lag21, YEAR - 21) / (s * math.sqrt(YEAR - 21))
+        lag_y = _lagged(c, YEAR)
+        out["rev_5y_1y"] = _log_change(lag_y, 4 * YEAR) / (s * math.sqrt(4 * YEAR))
+        out["log_sigma"] = np.log(s * math.sqrt(TRADING_DAYS))
+        out["spy_trend"] = _log_change(mc, YEAR) / (ms * math.sqrt(YEAR))
+        ctx = {k: lagged_on(v, idx) for k, v in context.items()}
+        out["vix"] = np.log(ctx["VIX"] / 20.0) if "VIX" in ctx else np.full(len(idx), np.nan)
+        out["term_spread"] = ctx["DGS10"] - ctx["DGS3MO"] if {"DGS10", "DGS3MO"} <= set(ctx) else np.full(len(idx), np.nan)
+        out["credit_spread"] = ctx.get("BAA10Y", np.full(len(idx), np.nan))
+        if small_caps is not None:
+            iwm = small_caps["Close"].reindex(idx).to_numpy(float)
+            out["small_vs_large"] = _log_change(iwm, YEAR) - _log_change(mc, YEAR)
+        else:
+            out["small_vs_large"] = np.full(len(idx), np.nan)
+        for name, key in (("dollar_12m", "DOLLAR"), ("oil_12m", "OIL"), ("gold_12m", "GOLD")):
+            out[name] = _log_change(ctx[key], YEAR) if key in ctx else np.full(len(idx), np.nan)
+    frame = pd.DataFrame(out, index=idx)[list(CANDIDATES)]
+    return frame.replace([np.inf, -np.inf], np.nan)

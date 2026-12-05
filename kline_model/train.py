@@ -231,15 +231,10 @@ def _gate_outcome(name: str, j: int, key: str, pv: Dict, pt: Dict, pool: D.Pool,
     }
 
 
-def served_rows(pool: D.Pool, rows: np.ndarray, served: set) -> np.ndarray:
-    ids = np.array([i for i, t in enumerate(pool.tickers) if t in served], dtype=pool.ticker_id.dtype)
-    return rows[np.isin(pool.ticker_id[rows], ids)]
-
-
 def evaluate_all(model: KLineNet, pool: D.Pool, dev: torch.device, args: argparse.Namespace, served: set) -> Dict:
     """Calibration and gates use served tickers only, so the verdict matches what the site can show."""
-    va = served_rows(pool, pool.splits["val"], served)
-    te = served_rows(pool, pool.splits["test"], served)
+    va = D.served_rows(pool, pool.splits["val"], served)
+    te = D.served_rows(pool, pool.splits["test"], served)
     pv = predict(model, pool, va, dev)
     pt = predict(model, pool, te, dev)
     results: Dict[str, Dict] = {"up": {}, "beat": {}}
@@ -430,7 +425,7 @@ def main(argv: Optional[list] = None) -> int:
         tickers = tickers[: args.limit]
     served = set(read_served(args.universe))
     pool = D.load_cached_pool(tickers, args.train_end, args.val_end, set(read_no_beat(args.universe)), served)
-    weights = D.fit_shrink_weights(pool, served_rows(pool, pool.splits["val"], served))
+    weights = D.fit_shrink_weights(pool, D.served_rows(pool, pool.splits["val"], served))
     D.apply_shrink(pool, weights)
     print(f"[train] normal-odds weights (1 = own rate only): {dict(zip(F.SCALARS[1:], weights.round(2)))}")
     dev = device()
@@ -445,7 +440,7 @@ def main(argv: Optional[list] = None) -> int:
     stage.mkdir(parents=True)
     torch.save(model.state_dict(), stage / "model.pt")
     export_onnx(model, stage / "model.onnx")
-    te = served_rows(pool, pool.splits["test"], served)
+    te = D.served_rows(pool, pool.splits["test"], served)
     meta = {
         "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "feature_version": F.FEATURE_VERSION,
