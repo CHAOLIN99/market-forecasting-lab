@@ -2,36 +2,66 @@
 
 @layer base {
   :root {
-    /* Palette (light) */
-    --palette-1: #f9f8f6;
-    --palette-2: #efe9e3;
-    --palette-3: #d9cfc7;
-    --palette-4: #c9b59c;
-
-    --chart-color-ensemble: #111827;
+    --chart-color-ensemble: var(--palette-ink);
     --chart-color-voting: var(--chart-color-ensemble);
-    --chart-color-stacking: #374151;
+    --chart-color-stacking: var(--palette-ink-2);
 
-    --color-bg: var(--palette-1);
-    --color-bg-secondary: var(--palette-2);
-    --color-bg-tertiary: var(--palette-3);
-    --color-border: color-mix(in srgb, var(--palette-4) 55%, transparent);
-    --color-text: #1a1a18;
-    --color-text-muted: #6b6967;
-    --color-accent: #185fa5;
+    --color-bg: var(--palette-ivory);
+    --color-bg-secondary: var(--palette-white);
+    --color-bg-tertiary: var(--palette-linen-light);
+    --color-border: color-mix(in srgb, var(--palette-sand) 55%, transparent);
+    --color-text: var(--palette-ink);
+    --color-text-muted: var(--palette-ink-muted);
+    --color-accent: var(--palette-sage-deep);
     --color-accent-weak: color-mix(in srgb, var(--color-accent) 12%, transparent);
-    --color-success: #1d9e75;
-    --color-warning: #ba7517;
-    --color-danger: #a32d2d;
+    --color-on-accent: var(--palette-white);
+    --color-success: var(--palette-sage-deep);
+    --color-warning: #85644A;
+    --color-danger: var(--palette-terracotta);
+
+    /* Chart series. Each model keeps its own colour so overlaid lines stay readable:
+       baselines in sand/brown, ML in sage tones, deep learning in terracotta, ensembles in ink.
+       Olive, slate-teal and dusty blue separate neighbouring ML models. */
+    --tier-baseline: var(--palette-sand-deep);
+    --tier-ml: var(--palette-sage);
+    --tier-dl: var(--palette-terracotta);
+    --tier-ensemble: var(--chart-color-ensemble);
+    --tier-hmm: #9A7A45;
+    --model-Naive: #8A8478;
+    --model-BuyHold: #6E5440;
+    --model-SMA_Cross: #857C6C;
+    --model-HoltWinters: #9C7B5A;
+    --model-ARIMA: var(--palette-sand-deep);
+    --model-HMM_Regime: #9A7A45;
+    --model-Ridge: var(--palette-sage-deep);
+    --model-MARS: var(--palette-sage);
+    --model-RandomForest: #678C74;
+    --model-SVR: #3F6E73;
+    --model-MLP: #6B7F3E;
+    --model-XGBoost: var(--palette-sage-darkest);
+    --model-LightGBM: #5B7A8C;
+    --model-RNN: var(--palette-terracotta);
+    --model-LSTM_A: #C97B5E;
+    --model-LSTM_B: #C97B5E;
+    --model-BiLSTM: #C97B5E;
+    --model-VotingEnsemble: var(--chart-color-voting);
+    --model-StackingEnsemble: var(--chart-color-stacking);
+    --regime-bull: var(--palette-sage);
+    --regime-bear: var(--palette-terracotta);
+    --regime-volatile: var(--palette-sand);
+    --regime-sideways: #8A8478;
+    --acc-low: var(--palette-terracotta);
+    --acc-mid: var(--palette-sand);
+    --acc-high: var(--palette-sage);
 
     --radius-sm: 6px;
     --radius-md: 10px;
     --radius-lg: 14px;
     --radius-xl: 18px;
 
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
-    --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.08);
-    --shadow-lg: 0 20px 40px -12px rgba(0, 0, 0, 0.18);
+    --shadow-sm: 0 1px 2px rgba(31, 42, 35, 0.06);
+    --shadow-md: 0 8px 24px rgba(31, 42, 35, 0.08);
+    --shadow-lg: 0 20px 40px -12px rgba(31, 42, 35, 0.18);
 
     --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial,
       "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
@@ -47,17 +77,38 @@
 
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --color-bg: #0e0f12;
-      --color-bg-secondary: #14161a;
-      --color-bg-tertiary: #1c1f24;
-      --color-border: rgba(255, 255, 255, 0.10);
-      --color-text: #f2f2f0;
-      --color-text-muted: #a8a7a3;
-      --color-accent: #5aa2ff;
+      --color-bg: var(--palette-night);
+      --color-bg-secondary: var(--palette-night-surface);
+      --color-bg-tertiary: var(--palette-night-surface-2);
+      --color-border: var(--palette-night-border);
+      --color-text: var(--palette-ivory);
+      --color-text-muted: var(--palette-night-muted);
+      --color-accent: var(--palette-sage-light);
       --color-accent-weak: color-mix(in srgb, var(--color-accent) 18%, transparent);
-      --chart-color-ensemble: #e5e7eb;
+      --color-on-accent: var(--palette-night-surface);
+      --color-success: var(--palette-sage-light);
+      --color-warning: var(--palette-sand);
+      --color-danger: var(--palette-terracotta-light);
+      --chart-color-ensemble: var(--palette-ivory);
       --chart-color-voting: var(--chart-color-ensemble);
-      --chart-color-stacking: #cbd5e1;
+      --chart-color-stacking: var(--palette-linen);
+      --tier-baseline: var(--palette-sand);
+      --tier-ml: var(--palette-sage-light);
+      --tier-dl: var(--palette-terracotta-light);
+      --tier-hmm: #C9A86A;
+      --model-BuyHold: var(--palette-sand);
+      --model-HMM_Regime: #C9A86A;
+      --model-Ridge: var(--palette-sage-light);
+      --model-SVR: #7FB3B8;
+      --model-MLP: #9DB26A;
+      --model-XGBoost: var(--palette-sage-mist);
+      --model-LightGBM: #8FAFC2;
+      --model-RNN: var(--palette-terracotta-light);
+      --regime-bull: var(--palette-sage-light);
+      --regime-bear: var(--palette-terracotta-light);
+      --acc-low: var(--palette-terracotta-light);
+      --acc-mid: var(--palette-sand);
+      --acc-high: var(--palette-sage-light);
       --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
       --shadow-md: 0 16px 40px rgba(0, 0, 0, 0.45);
       --shadow-lg: 0 30px 60px -20px rgba(0, 0, 0, 0.55);
@@ -65,17 +116,38 @@
   }
 
   html[data-theme="dark"] {
-    --color-bg: #0e0f12;
-    --color-bg-secondary: #14161a;
-    --color-bg-tertiary: #1c1f24;
-    --color-border: rgba(255, 255, 255, 0.10);
-    --color-text: #f2f2f0;
-    --color-text-muted: #a8a7a3;
-    --color-accent: #5aa2ff;
+    --color-bg: var(--palette-night);
+    --color-bg-secondary: var(--palette-night-surface);
+    --color-bg-tertiary: var(--palette-night-surface-2);
+    --color-border: var(--palette-night-border);
+    --color-text: var(--palette-ivory);
+    --color-text-muted: var(--palette-night-muted);
+    --color-accent: var(--palette-sage-light);
     --color-accent-weak: color-mix(in srgb, var(--color-accent) 18%, transparent);
-    --chart-color-ensemble: #e5e7eb;
+    --color-on-accent: var(--palette-night-surface);
+    --color-success: var(--palette-sage-light);
+    --color-warning: var(--palette-sand);
+    --color-danger: var(--palette-terracotta-light);
+    --chart-color-ensemble: var(--palette-ivory);
     --chart-color-voting: var(--chart-color-ensemble);
-    --chart-color-stacking: #cbd5e1;
+    --chart-color-stacking: var(--palette-linen);
+    --tier-baseline: var(--palette-sand);
+    --tier-ml: var(--palette-sage-light);
+    --tier-dl: var(--palette-terracotta-light);
+    --tier-hmm: #C9A86A;
+    --model-BuyHold: var(--palette-sand);
+    --model-HMM_Regime: #C9A86A;
+    --model-Ridge: var(--palette-sage-light);
+    --model-SVR: #7FB3B8;
+    --model-MLP: #9DB26A;
+    --model-XGBoost: var(--palette-sage-mist);
+    --model-LightGBM: #8FAFC2;
+    --model-RNN: var(--palette-terracotta-light);
+    --regime-bull: var(--palette-sage-light);
+    --regime-bear: var(--palette-terracotta-light);
+    --acc-low: var(--palette-terracotta-light);
+    --acc-mid: var(--palette-sand);
+    --acc-high: var(--palette-sage-light);
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
     --shadow-md: 0 16px 40px rgba(0, 0, 0, 0.45);
     --shadow-lg: 0 30px 60px -20px rgba(0, 0, 0, 0.55);
@@ -253,7 +325,7 @@
   }
   .toggle input:checked + .toggle__track::after {
     transform: translate(16px, -50%);
-    background: #fff;
+    background: var(--palette-white);
   }
   .toggle input:focus-visible + .toggle__track {
     outline: 2px solid color-mix(in srgb, var(--color-accent) 70%, transparent);
@@ -308,7 +380,7 @@
   .pill:hover { border-color: color-mix(in srgb, var(--color-accent) 40%, var(--color-border)); }
   .pill[aria-selected="true"] {
     background: var(--color-accent);
-    color: #fff;
+    color: var(--color-on-accent);
     border-color: var(--color-accent);
     box-shadow: 0 1px 0 color-mix(in srgb, var(--color-accent) 40%, transparent);
   }

@@ -1,30 +1,5 @@
 /* Chart rendering + lifecycle. Prefer update-in-place over destroy/recreate. */
 
-const MODEL_COLORS = Object.freeze({
-  Naive: "#8a8a86",
-  BuyHold: "#6b6967",
-  SMA_Cross: "#888780",
-  HoltWinters: "#BA7517",
-  ARIMA: "#7c5cff",
-  HMM_Regime: "#EF9F27",
-
-  Ridge: "#185FA5",
-  MARS: "#1D9E75",
-  RandomForest: "#3a7bd5",
-  SVR: "#a455d6",
-  MLP: "#c04c4c",
-  XGBoost: "#2aa198",
-  LightGBM: "#6c71c4",
-
-  RNN: "#d33682",
-  LSTM_A: "#185FA5",
-  LSTM_B: "#185FA5",
-  BiLSTM: "#185FA5",
-
-  VotingEnsemble: "#111827",
-  StackingEnsemble: "#374151",
-});
-
 const MODEL_DASHES = Object.freeze({
   LSTM_A: [],
   LSTM_B: [6, 3],
@@ -32,21 +7,6 @@ const MODEL_DASHES = Object.freeze({
   VotingEnsemble: [10, 3, 3, 3],
   StackingEnsemble: [10, 3, 3, 3],
   Naive: [4, 3],
-});
-
-const TIER_COLORS = Object.freeze({
-  baseline: "#8a8a86",
-  ml: "#1D9E75",
-  dl: "#d33682",
-  ensemble: "#111827",
-  hmm: "#EF9F27",
-});
-
-const REGIME_COLORS = Object.freeze({
-  bull: "#639922",
-  bear: "#E24B4A",
-  volatile: "#EF9F27",
-  sideways: "#888780",
 });
 
 const chartInstances = new Map();
@@ -82,16 +42,13 @@ const getCssVar = (name) => {
   return v;
 };
 
-const modelColor = (modelName) => {
-  if (modelName === "VotingEnsemble") return getCssVar("--chart-color-voting") || MODEL_COLORS.VotingEnsemble;
-  if (modelName === "StackingEnsemble") return getCssVar("--chart-color-stacking") || MODEL_COLORS.StackingEnsemble;
-  return MODEL_COLORS[modelName] ?? null;
-};
+// Series colours live in css/styles.css (--model-*, --tier-*, --regime-*), built from css/palette.css.
+const modelColor = (modelName) => getCssVar(`--model-${modelName}`) || null;
 
-const tierColor = (tier) => {
-  if (tier === "ensemble") return getCssVar("--chart-color-ensemble") || TIER_COLORS.ensemble;
-  return TIER_COLORS[tier] ?? "#888780";
-};
+const tierColor = (tier) => getCssVar(`--tier-${tier}`) || getCssVar("--color-text-muted");
+
+// Returned as 6-digit hex: callers append an alpha byte.
+const regimeColor = (name) => getCssVar(`--regime-${name}`) || getCssVar("--regime-sideways");
 
 const baseChartOptions = (nPoints) => {
   const text = getCssVar("--color-text");
@@ -155,7 +112,7 @@ const buildRegimeAnnotations = ({ regime, regimeNames, labels }) => {
     if (i === regime.length || regime[i] !== regime[start]) {
       const r = regime[start];
       const name = regimeNames[r] ?? `regime_${r}`;
-      const c = REGIME_COLORS[name] ?? "#888780";
+      const c = regimeColor(name);
       ann[`reg_${start}`] = {
         type: "box",
         xMin: labels[start],
@@ -203,7 +160,7 @@ const buildPriceDatasets = ({ tickerData, modelSet }) => {
     datasets.push({
       label: "Naive",
       data: naive,
-      borderColor: modelColor("Naive") ?? "#888780",
+      borderColor: modelColor("Naive"),
       borderWidth: 1,
       borderDash: [6, 4],
       pointRadius: 0,
@@ -299,7 +256,7 @@ const renderEquityChart = ({ canvas, tickerData, modelSet } = {}) => {
     datasets.push({
       label: "Naive",
       data: equity.Naive,
-      borderColor: modelColor("Naive") ?? "#888780",
+      borderColor: modelColor("Naive"),
       borderWidth: 1,
       borderDash: [6, 4],
       pointRadius: 0,
@@ -392,7 +349,7 @@ const renderRegimeTimeline = ({ host, dates, regime, regimeNames } = {}) => {
       if (i === regime.length || regime[i] !== regime[start]) {
         const r = regime[start];
         const nm = names[r] ?? `regime_${r}`;
-        const c = REGIME_COLORS[nm] ?? "#888780";
+        const c = regimeColor(nm);
         const x0 = (start / regime.length) * width;
         const x1 = (i / regime.length) * width;
         const rect = document.createElementNS(NS, "rect");

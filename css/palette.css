@@ -1,0 +1,40 @@
+/*
+ * Research dashboard colour palette: same values as web/src/palette.css (Candle Compass).
+ * The dashboard has no build step and must not import the React app's files, so it keeps
+ * this copy; tests/test_palette.py fails if the two drift apart.
+ *
+ * Base palette: sage #5D866C, sand #C2A68C, linen #E6D8C3, ivory #F5F5F0.
+ * Derived shades are explained in web/src/palette.css. Keep values 6-digit hex: the
+ * charts append alpha to some of them.
+ */
+:root {
+  --palette-sage: #5D866C;
+  --palette-sand: #C2A68C;
+  --palette-linen: #E6D8C3;
+  --palette-ivory: #F5F5F0;
+
+  --palette-sage-deep: #4A6B56;
+  --palette-sage-darkest: #2E4A39;
+  --palette-sage-light: #8DB39A;
+  --palette-sage-tint: #E8EFEA;
+  --palette-sage-mist: #CFE0D5;
+  --palette-sand-deep: #8C6A4F;
+  --palette-sand-darkest: #3D2E1F;
+  --palette-linen-light: #EFE9DE;
+  --palette-linen-deep: #5A4630;
+  --palette-terracotta: #A84F3A;
+  --palette-terracotta-light: #E08F78;
+  --palette-terracotta-tint: #E9C3B7;
+  --palette-terracotta-darkest: #6B2A1C;
+
+  --palette-ink: #1F2A23;
+  --palette-ink-2: #46524A;
+  --palette-ink-muted: #5F6660;
+  --palette-white: #FFFFFF;
+
+  --palette-night: #171C19;
+  --palette-night-surface: #1F2622;
+  --palette-night-surface-2: #29312C;
+  --palette-night-border: #36403A;
+  --palette-night-muted: #A9A296;
+}
