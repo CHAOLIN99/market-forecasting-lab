@@ -6,11 +6,13 @@ For each candidate input x (kline_model.features.CANDIDATES), outcome (up, beats
     fit    logit(p) = logit(normal odds) + w * x      on served training rows (normal odds = fixed offset)
     score  validation log loss vs the normal odds alone, on served validation rows
     keep   if the log loss improves and the month-block bootstrap win share is >= KEEP_WIN_SHARE
-           (blocks of 3 / 6 months for 1m / 3m, as in the honesty gate)
+           (blocks of 3 / 6 months for 1m / 3m, as in the honesty gate), and the input's placebo
+           fails the same test
 
 Every candidate also runs as a placebo: the same input shifted 5 years back within its own ticker,
 which keeps its shape but loses its timing (and, being older, can't overlap any outcome window). A
-placebo that passes means the screen is too loose. The inputs kept for an outcome are then fitted
+placebo that passes shows the win came from something other than the input's timing, such as a
+persistent trait of the stock or a slow market-wide drift, so that test can't count. The inputs kept for an outcome are then fitted
 together, and each is dropped again if leaving it out does not raise the joint validation log loss.
 The test period (after VAL_END) is never read.
 
@@ -150,6 +152,11 @@ def joint_check(names: List[str], X: pd.DataFrame, pool: D.Pool, labels: np.ndar
     return out
 
 
+def counts(real: Dict, fake: Dict) -> bool:
+    """A test counts for an input only if the input passes and its placebo does not."""
+    return bool(real.get("passed")) and not fake.get("passed")
+
+
 def run(frames: Dict[str, pd.DataFrame], market: pd.DataFrame, vix: pd.Series, small_caps: Optional[pd.DataFrame],
         context: Dict[str, pd.Series], served: set, no_beat: set, train_samples: int, seed: int,
         train_end: str = D.TRAIN_END, val_end: str = D.VAL_END) -> Dict:
@@ -177,7 +184,7 @@ def run(frames: Dict[str, pd.DataFrame], market: pd.DataFrame, vix: pd.Series, s
             fake = screen_one(xp, pool, all_labels[:, k], col, tr, va, B.BLOCK_MONTHS[key], seed)
             n_tests += 1
             results[name][f"{outcome}_{key}"] = {"input": real, "placebo": fake}
-            if real.get("passed") and name not in kept[outcome]:
+            if counts(real, fake) and name not in kept[outcome]:
                 kept[outcome].append(name)
     joint: Dict[str, Dict[str, Dict[str, float]]] = {}
     final: Dict[str, List[str]] = {}
@@ -213,7 +220,8 @@ def markdown(res: Dict) -> str:
     lines = [f"Screened {len(res['candidates'])} inputs x {res['tests'] // len(res['candidates'])} outcome/horizon "
              f"pairs = {res['tests']} tests on {res['served_tickers']} served tickers "
              f"({res['train_rows']:,} training rows sampled, {res['val_rows']:,} validation rows). Keep rule: validation "
-             f"log loss improves and block-bootstrap win share >= {res['keep_win_share']}. With no real signal about "
+             f"log loss improves, block-bootstrap win share >= {res['keep_win_share']}, and the placebo does not "
+             f"also pass. With no real signal about "
              f"{res['expected_false_passes_if_no_signal']} tests would pass by luck.", "",
              "| Input | Test | Weight | Log-loss gain (x1e4) | Win share | Pass | Placebo gain (x1e4) | Placebo win | Placebo pass |",
              "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
@@ -227,7 +235,7 @@ def markdown(res: Dict) -> str:
                   if p.get("available") else f"{p.get('reason', '')} | | ")
             lines.append(f"| {name} | {test} | {a['weight']:+.3f} | {a['improvement'] * 1e4:.2f} | {a['win_share']:.3f} | "
                          f"{'**yes**' if a['passed'] else 'no'} | {pp} |")
-    lines += ["", f"Passed alone: up {res['passed_alone']['up'] or 'none'}; beat {res['passed_alone']['beat'] or 'none'}.",
+    lines += ["", f"Passed alone (placebo failed): up {res['passed_alone']['up'] or 'none'}; beat {res['passed_alone']['beat'] or 'none'}.",
               f"Kept after the joint leave-one-out check: up {res['kept']['up'] or 'none'}; beat {res['kept']['beat'] or 'none'}.",
               f"Placebos that passed: {res['placebo_passes'] or 'none'}.", ""]
     return "\n".join(lines)
