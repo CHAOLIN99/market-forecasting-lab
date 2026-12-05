@@ -9,9 +9,10 @@ import pandas as pd
 import pytest
 
 from kline_model import dataset as D
+from kline_model import bootstrap as B
 from kline_model import evaluate as E
 from kline_model import features as F
-from tests.test_analysis import synthetic
+from tests.fixtures import synthetic
 
 
 def market_and_vix(n: int):
@@ -175,7 +176,7 @@ def test_block_bootstrap_resists_autocorrelated_noise():
         e = u[2:] + u[1:-1] + u[:-2]
         d = np.repeat(e, 20) + rng.normal(0, 0.5, len(dates))
         for L in false_pass:
-            false_pass[L] += E.block_bootstrap(d, dates, block_months=L, seed=seed)["win_share"] >= E.MIN_BOOT_WIN
+            false_pass[L] += B.block_bootstrap(d, dates, block_months=L, seed=seed)["win_share"] >= B.MIN_BOOT_WIN
     assert false_pass[6] < false_pass[1]
     assert false_pass[6] / trials <= 0.12
 
@@ -190,8 +191,8 @@ def test_repeating_the_normal_odds_never_wins_resamples():
     # the model computes in float32, so "the same" odds come back up to ~1e-7 apart; nudge toward y
     p_noise = p_base + 1.2e-7 * np.sign(y - p_base)
     assert not np.array_equal(p_noise, p_base)
-    boot = E.month_block_bootstrap(p_noise, p_base, y, dates, block_months=3)
+    boot = B.month_block_bootstrap(p_noise, p_base, y, dates, block_months=3)
     assert boot["win_share"] == 0.0 and boot["brier_improvement"] == 0.0
     # a real, consistent improvement still wins
     p_better = p_base + 0.05 * (y - p_base)
-    assert E.month_block_bootstrap(p_better, p_base, y, dates, block_months=3)["win_share"] == 1.0
+    assert B.month_block_bootstrap(p_better, p_base, y, dates, block_months=3)["win_share"] == 1.0

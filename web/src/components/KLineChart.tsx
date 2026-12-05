@@ -74,8 +74,7 @@ export function KLineChart({ data, theme }: { data: Analysis; theme: Theme }) {
       shape: m.bias === 'bullish' ? 'arrowUp' : 'arrowDown',
       size: 0.6,
     }))
-    // theme is a dependency so colors are re-read after the CSS variables change
-  }, [directional, theme]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [directional, theme]) // eslint-disable-line react-hooks/exhaustive-deps -- theme: re-read the CSS colour variables after a theme switch
 
   // Build charts whenever the stock or theme changes.
   useEffect(() => {

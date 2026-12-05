@@ -91,13 +91,16 @@ def download_yahoo(
 
 
 def validate_price_df(df: pd.DataFrame, train_end: str = TRAIN_END) -> None:
-    """Run assertions after download."""
-    assert df.index.is_monotonic_increasing
-    assert not df.index.duplicated().any()
+    """Reject a downloaded price frame with unordered or repeated dates or missing volume."""
+    if not df.index.is_monotonic_increasing:
+        raise ValueError("price index is not in date order")
+    if df.index.duplicated().any():
+        raise ValueError("price index has repeated dates")
     train = df[df.index <= train_end]
     vol = train["Volume"].astype(float)
     pct_pos = (vol > 0).mean()
-    assert pct_pos > 0.98, f"Volume > 0 on {pct_pos:.2%} of days (need >98%)"
+    if not pct_pos > 0.98:
+        raise ValueError(f"Volume > 0 on {pct_pos:.2%} of days (need >98%)")
 
 
 def clean_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
@@ -259,9 +262,12 @@ def train_test_split_df(
 ) -> Tuple[pd.DataFrame, pd.DataFrame]:
     train = df[df.index <= TRAIN_END].copy()
     test = df[df.index >= TEST_START].copy()
-    assert train.index.max() < test.index.min(), "Temporal leakage — stop"
-    assert len(train) > 500, f"Train too short for {ticker}"
-    assert len(test) > 20, f"Test too short for {ticker}"
+    if not train.index.max() < test.index.min():
+        raise ValueError(f"train and test dates overlap for {ticker}")
+    if len(train) <= 500:
+        raise ValueError(f"Train too short for {ticker}")
+    if len(test) <= 20:
+        raise ValueError(f"Test too short for {ticker}")
     return train, test
 
 

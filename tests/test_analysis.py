@@ -3,25 +3,13 @@
 from __future__ import annotations
 
 import json
-import zlib
 
 import numpy as np
 import pandas as pd
 import pytest
 
 from api import analysis
-
-
-def synthetic(n: int = 3000, seed: int = 0) -> pd.DataFrame:
-    rng = np.random.default_rng(seed)
-    r = rng.normal(0.0004, 0.02, n)
-    close = 50 * np.exp(np.cumsum(r))
-    open_ = close * np.exp(rng.normal(0, 0.005, n))
-    high = np.maximum(open_, close) * (1 + np.abs(rng.normal(0, 0.006, n)))
-    low = np.minimum(open_, close) * (1 - np.abs(rng.normal(0, 0.006, n)))
-    vol = rng.integers(1_000_000, 5_000_000, n).astype(float)
-    idx = pd.bdate_range("2010-01-01", periods=n)
-    return pd.DataFrame({"Open": open_, "High": high, "Low": low, "Close": close, "Volume": vol}, index=idx)
+from tests.fixtures import SyntheticProvider, synthetic
 
 
 def odds_at(df: pd.DataFrame, t: int) -> dict:
@@ -91,7 +79,8 @@ def test_analyze_is_json_safe_and_complete():
     out = analysis.analyze(df, synthetic(1500, seed=2), with_track_record=True)
     json.dumps(out, allow_nan=False)  # raises on NaN or infinity
     assert set(out["normal_odds"]) == set(analysis.HORIZONS)
-    assert out["risk"]["benchmark"] is not None
+    b = out["risk"]["benchmark"]
+    assert b["vol_ratio"] == pytest.approx(out["risk"]["annual_volatility"] / b["annual_volatility"], rel=1e-2)
     assert len(out["today_path"]) == analysis.WINDOW
     for tr in out["track_record"].values():
         assert tr["available"]
@@ -126,24 +115,8 @@ def client(monkeypatch):
     from fastapi.testclient import TestClient
 
     from api import main
-    from api.providers import TickerNotFound
 
-    class Stub:
-        name = "stub"
-        license_note = "Synthetic data."
-
-        def history(self, ticker, years):
-            if ticker == "NOPE":
-                raise TickerNotFound(ticker)
-            return synthetic(1500, seed=zlib.crc32(ticker.encode()) % 1000)  # stable across runs
-
-        def search(self, q, limit=8):
-            return []
-
-        def display_name(self, ticker):
-            return f"{ticker} Inc."
-
-    monkeypatch.setattr(main, "provider", Stub())
+    monkeypatch.setattr(main, "provider", SyntheticProvider())
     monkeypatch.setattr(main, "_analysis_cache", main.TTLCache(ttl=1))
     monkeypatch.setattr(main, "RATE", 1000)
     return TestClient(main.app)

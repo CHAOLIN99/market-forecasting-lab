@@ -8,10 +8,7 @@ export function RiskCard({ data }: { data: Analysis }) {
   const r = data.risk
   const b = r.benchmark
   const idx = LEVELS.indexOf(r.level)
-  const ratio =
-    b && r.annual_volatility !== null && b.annual_volatility !== null && b.annual_volatility > 0
-      ? r.annual_volatility / b.annual_volatility
-      : null
+  const ratio = b && b.symbol !== data.symbol ? b.vol_ratio : null
   const periods = (['1y', '3y', '5y'] as const).filter((p) => r.growth_of_1000[p] !== undefined)
   const maxVal = Math.max(...periods.flatMap((p) => [r.growth_of_1000[p] ?? 0, b?.growth_of_1000[p] ?? 0]), 1000)
 
