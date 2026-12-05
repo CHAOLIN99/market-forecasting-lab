@@ -111,7 +111,7 @@ Analyses are cached for 15 minutes per ticker.
 
 ### Up/down model (deep learning)
 
-`kline_model/` trains one model on many stocks and funds (`kline_model/universe.txt`, ~190 tickers; bond and commodity ETFs marked `train-only` get no model odds on the site). For 1 month and 3 months ahead it gives:
+`kline_model/` trains one model on many stocks and funds (`kline_model/universe.txt`: 498 S&P 500 stocks, which include all 30 Dow stocks, and 25 ETFs; bond and commodity ETFs marked `train-only` get no model odds on the site). For 1 month and 3 months ahead it gives:
 
 - **Up % and Down %**, which always add to 100%, calibrated so that "60%" means about 60% of such cases went up;
 - a **likely range** (10th–90th percentile return), scaled so 8 in 10 outcomes fall inside it;
