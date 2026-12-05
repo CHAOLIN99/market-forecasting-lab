@@ -10,7 +10,7 @@ Trained models and results were removed on 2026-12-05. The research results pred
 
 - the Candle Compass site works but reports the up/down model as not deployed (chart analysis and similar-chart odds still work);
 - the research dashboard shows "Dashboard data not found" until `run_experiment.py` regenerates `results/`;
-- hosting is set up (GitHub Pages for the site, Render for the API, merged in pull request #1 on 2026-12-05) but not deployed: Pages is not turned on, the `API_BASE` variable is not set, and the Render service and Tiingo key don't exist yet, so the first deploy run failed at its `API_BASE` check.
+- hosting is set up (GitHub Pages for the site, Render for the API, merged in pull request #1 on 2026-12-05) but not deployed: Pages is turned on (2026-12-05), but the `API_BASE` variable is not set and the Render service and Tiingo key don't exist yet, so deploy runs stop at their `API_BASE` check. Hugging Face was considered and dropped: its Docker Spaces need a paid plan.
 
 The first K-line run (2026-12-05, 181 tickers) is in git history (commit `3b2b0c7`). It failed the gate on all three horizons: validation picked epoch 0, so its up/down odds equalled the normal odds (test AUC 0.49–0.50). Its likely range (79–81% test coverage) and volatility forecast passed. The normal odds themselves were not well calibrated on 2022+ for 1 month and 3 months (ECE 0.053 and 0.079).
 
@@ -69,10 +69,19 @@ FastAPI serves the built site from `web/dist` and the API under `/api`.
 The site (static files) goes on GitHub Pages and the API on Render, because Pages cannot run Python.
 
 1. **API on Render.** In Render, choose New → Blueprint and select this repository; it reads [render.yaml](render.yaml). Enter `TIINGO_API_KEY` and set `ALLOWED_ORIGINS` to the Pages origin (`https://<github-user>.github.io`, no path). Check that `https://<service>.onrender.com/api/health` returns `{"ok":true,"provider":"tiingo"}`.
-2. **Site on GitHub Pages.** In the repository settings, set Pages → Source to "GitHub Actions", and add a repository variable `API_BASE` (Settings → Secrets and variables → Actions → Variables) with the Render origin, e.g. `https://<service>.onrender.com`.
+2. **Site on GitHub Pages.** In the repository settings, set Pages → Source to "GitHub Actions" (done for this repository), and add a repository variable `API_BASE` (Settings → Secrets and variables → Actions → Variables) with the Render origin, e.g. `https://<service>.onrender.com`.
 3. Push to `main` (or run the "Deploy site to GitHub Pages" workflow). The site is then at `https://<github-user>.github.io/<repository>/`; for this repository that is <https://chaolin99.github.io/market-forecasting-lab/>.
 
 The workflow builds with `--base /<repository>/` and `VITE_API_BASE=$API_BASE`, so the browser calls the API directly. Render's free plan sleeps after about 15 idle minutes, so the first page load after a pause can take close to a minute.
+
+To run the API in Docker instead of a local Python environment, build the image from the repository root ([Dockerfile](Dockerfile); `.dockerignore` sends only `api/` and `kline_model/`):
+
+```bash
+docker build -t candle-compass-api .
+docker run --rm -p 8000:8000 -e ALLOWED_ORIGINS=http://localhost:5173 candle-compass-api
+```
+
+It uses yfinance unless you pass `-e PRICE_PROVIDER=tiingo -e TIINGO_API_KEY=...`. The image has no `saved_models/kline`, so the up/down model shows as not deployed.
 
 To check a Pages-style build locally, build with `VITE_API_BASE=http://127.0.0.1:8000 npx vite build --base /market-forecasting-lab/` in `web/`, run the API with `ALLOWED_ORIGINS=http://localhost:4173`, and serve the build from a folder named `market-forecasting-lab` on port 4173. This repository sits in OneDrive, which sometimes renames `web/dist/assets` to `assets 2` after a rebuild; if a local build shows a blank page, rename it back. Builds on GitHub are not affected.
 
@@ -384,6 +393,7 @@ None of these are committed at the moment (see [Status](#status)); a full `run_e
 ├── kline_model/           # K-line up/down model: features, splits, model, honesty gate, training, ONNX inference
 ├── web/                   # Candle Compass React + Vite frontend (colours in web/src/palette.css)
 ├── render.yaml            # Render blueprint for the Candle Compass API
+├── Dockerfile             # the Candle Compass API as a container (local runs, Docker hosts)
 ├── .github/workflows/     # pages.yml: builds web/ and deploys it to GitHub Pages
 └── tests/                 # pytest suite for api/, kline_model/ and the research baselines/ensembles
 ```

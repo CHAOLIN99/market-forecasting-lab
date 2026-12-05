@@ -1,0 +1,5 @@
+# Send only the API code to the Docker build; data/, saved_models/, .venv and web/ stay out.
+*
+!api/
+!kline_model/
+**/__pycache__
