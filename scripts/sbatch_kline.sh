@@ -13,6 +13,7 @@
 # Usage:
 #     sbatch scripts/sbatch_kline.sh                      # defaults
 #     sbatch scripts/sbatch_kline.sh --d-model 96 --layers 3
+#     sbatch scripts/sbatch_kline.sh --optimizer muon       # the sweep's winning flags (sbatch_kline_sweep.sh)
 # Afterwards commit saved_models/kline/ (model.onnx, meta.json, report.md; model.pt is optional).
 
 set -euo pipefail
@@ -34,4 +35,4 @@ source .venv/bin/activate
 
 python -c "import torch; print('Torch', torch.__version__, '| CUDA available:', torch.cuda.is_available())"
 
-python -u -m kline_model.train --batch-size 1024 "$@"
+python -u -m kline_model.train --batch-size 1024 --gpu-data --bf16 "$@"

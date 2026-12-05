@@ -142,9 +142,11 @@ python -m kline_model.data                 # cache prices (SPY + universe), VIX 
 python -m kline_model.screen --out results/kline_screen   # screen candidate inputs (plan section 5) on training/validation only; CPU
 python -m kline_model.train                # full run; writes saved_models/kline/{model.onnx, meta.json, report.md}
 python -m kline_model.train --limit 40 --epochs 3 --epoch-samples 60000 --out /tmp/kline_smoke   # quick check; never into saved_models
+python -m kline_model.train --sample 40 --validate-only --out results/kline_sweep/base   # one sweep setting; validation only
+python -m kline_model.sweep results/kline_sweep   # compare sweep settings by validation log loss
 ```
 
-On the cluster, run `bash scripts/setup.sh` on the login node (it also caches the universe), then `sbatch scripts/sbatch_kline.sh`. Extra arguments are passed to `train.py`. Commit `saved_models/kline/` afterwards. The API loads it automatically (or from `KLINE_MODEL_DIR`) and runs it with onnxruntime, with no PyTorch on the web server.
+On the cluster, run `bash scripts/setup.sh` on the login node (it also caches the universe). Then `sbatch scripts/sbatch_kline_sweep.sh` runs six settings (optimizer, learning rate, width, depth) as an array job on 40 tickers drawn with a fixed seed, scored on validation only; `python -m kline_model.sweep results/kline_sweep` ranks them. Finally `sbatch scripts/sbatch_kline.sh` with the winning flags (for example `--optimizer muon`) runs the full model; extra arguments are passed to `train.py`. Both jobs keep the training data on the GPU (`--gpu-data`) and train in BF16 (`--bf16`, CUDA only); validation, the honesty gate and the ONNX export stay in float32, the precision the site runs. `--optimizer muon` uses `torch.optim.Muon` (torch 2.9 or later) for the Transformer and trunk weight matrices and AdamW for the rest. Commit `saved_models/kline/` afterwards. The API loads it automatically (or from `KLINE_MODEL_DIR`) and runs it with onnxruntime, with no PyTorch on the web server.
 
 Read `saved_models/kline/report.md` before trusting anything. It lists, per horizon:
 
