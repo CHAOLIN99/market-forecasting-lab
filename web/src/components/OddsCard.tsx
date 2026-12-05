@@ -239,7 +239,7 @@ function TrackRecord({ data }: { data: Analysis }) {
       <p className="muted small">
         Test dates a week apart overlap for the longer horizons, so the effective number of independent tests is smaller than shown.
         "Held up" means the odds also beat the normal odds in at least 97.5% of resamples that redraw whole months
-        (blocks of 1, 3 and 6 months for 1 week, 1 month and 3 months), the same check the model forecast must pass.
+        (blocks of 3 and 6 months for 1 month and 3 months), the same check the model forecast must pass.
       </p>
     </details>
   )

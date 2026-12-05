@@ -1,12 +1,14 @@
 # Training universe: large US-listed stocks plus broad, sector, style, bond and commodity ETFs.
 # One ticker per line; '#' starts a comment. A ticker followed by `train-only` is used for training
-# but gets no model odds on the site (docs/kline_data_plan.md, decision 2).
+# but gets no model odds on the site (docs/kline_data_plan.md, decision 2). `no-beat` drops the
+# "beats the S&P 500" outcome for SPY itself and funds that track the whole US market, whose result
+# against SPY is tracking noise (plan section 12).
 # Survivorship note: this list holds today's survivors, which biases the model toward "up".
 # With PRICE_PROVIDER=tiingo, add delisted tickers to reduce that bias.
 
 # Broad ETFs
-SPY
-VTI
+SPY no-beat
+VTI no-beat
 QQQ
 DIA
 IWM

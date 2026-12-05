@@ -15,13 +15,13 @@ Two products share one repository and one Python environment:
 
 - Audience: people new to investing. Output is probabilities, ranges and track records, never BUY/SELL signals or personalized advice.
 - "Accurate" means **calibrated**: when the site says 60%, about 60% of such cases went up in the untouched test period.
-- Outcome is binary up vs down per horizon: 1 week (5 days), 1 month (21), 3 months (63).
+- Outcome is binary up vs down per horizon: 1 month (21 days) and 3 months (63); 1 week was dropped in v3. v3 adds a "beats the S&P 500" outcome, gated the same way but not served until rebuilt with delisted tickers (plan decision 9).
 - Every number is compared with the stock's **normal odds** (its own rolling base rate of being up over the last ~10 years, using only outcomes already known).
-- **Honesty gate** (`kline_model/evaluate.py`), per horizon on the test period: Brier and log loss below the normal odds, ECE <= 0.03, and >= 97.5% win share in a circular month-block bootstrap with blocks of 1/3/6 months for 1w/1m/3m. The likely range needs 74-86% test coverage; the volatility forecast must beat both "same as last year" and the training-median constant by 5% with >= 97.5% block win share. Failing horizons show the normal odds plus the reason.
+- **Honesty gate** (`kline_model/evaluate.py`), per horizon on the test period: Brier and log loss below the normal odds, ECE <= 0.03, and >= 97.5% win share in a circular month-block bootstrap with blocks of 3/6 months for 1m/3m, computed on served tickers only. The likely range needs 74-86% test coverage; the volatility forecast must beat both "same as last year" and the training-median constant by 5% with >= 97.5% block win share. Failing horizons show the normal odds plus the reason.
 - Calibration is anchored on the normal odds with no free intercept: `p = sigmoid(prior + a*(z - prior))`, `a` in [0, 3] fitted on validation only.
 - Splits: train <= 2017-12-31, validation 2018-2021, test 2022+; a sample belongs to a split only if its 63-day outcome is known inside it. Validation picks the epoch; epoch 0 (the normal odds) is a valid winner.
 - Similar-chart (analog) odds lead the odds card only if their 3-year walk-forward track record has a lower Brier score than the normal odds and a month-block bootstrap win share >= 97.5% (`kline_model/bootstrap.py`, same blocks as the gate). Otherwise the normal odds lead and the analog odds are shown smaller as not reliable (approved 2026-12-05).
-- Model odds only for tickers the model was trained and tested on (`meta.json` -> `data.tickers`); others get status `not_covered`.
+- Model odds only for served tickers the model was trained and tested on (`meta.json` -> `data.served`; universe.txt `train-only` funds are trained on but not served); others get status `not_covered`.
 - Features are scale-free and causal (`kline_model/features.py`, `FEATURE_VERSION`). VIX enters with a one-day lag because FRED publishes late. Changing anything in `features.py` requires bumping `FEATURE_VERSION` and retraining; inference refuses mismatched models.
 - The web server runs the model with onnxruntime only (no torch). The export is checked against PyTorch on all three outputs.
 - Weak results are reported as weak. A smoke run where every horizon fails the gate is a valid, honest outcome.

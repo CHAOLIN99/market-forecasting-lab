@@ -6,7 +6,7 @@ Everything here is computed from daily OHLCV bars only:
 - indicators for the chart (moving averages, Bollinger bands, RSI, MACD)
 - candlestick patterns, each with how often it was actually followed by a rise
   on this stock (most patterns turn out to be close to a coin flip)
-- "normal odds": how often the stock rose over 1 week / 1 month / 3 months
+- "normal odds": how often the stock rose over 1 month / 3 months
 - "similar charts": the past moments whose last 40 days looked most like today,
   and what happened next (the analog method)
 - a walk-forward track record that checks whether the analog odds beat the
@@ -31,7 +31,7 @@ from kline_model.data import MARKET as BENCHMARK
 from kline_model.bootstrap import BLOCK_MONTHS, MIN_BOOT_WIN, month_block_bootstrap
 from kline_model.features import HORIZONS, TRADING_DAYS
 
-HORIZON_LABELS = {"1w": "1 week", "1m": "1 month", "3m": "3 months"}
+HORIZON_LABELS = {"1m": "1 month", "3m": "3 months"}
 WINDOW = 40            # days of chart compared in the similar-chart search
 VOL_LOOKBACK = 252     # days used to scale a window by the stock's own volatility
 N_NEIGHBORS = 50       # similar past charts used for the odds

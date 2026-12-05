@@ -1,14 +1,15 @@
 """
-KLineNet: reads the last 60 candles (plus market context) and predicts, for 1 week / 1 month /
-3 months ahead:
+KLineNet: reads the last 60 daily candles and the last 60 monthly blocks (~5 years), plus market
+context, and predicts, for 1 month / 3 months ahead:
 
 - the probability the price is higher (down = 1 - up, so the two always add to 100%)
+- the probability the stock's return beats the S&P 500's
 - the 10th / 50th / 90th percentile return (in units of the stock's own volatility)
 - the log ratio of next-month volatility to past volatility
 
-The up-logit is built as  logit(normal odds) + learned adjustment, and the adjustment layer starts
-at zero. An untrained model therefore predicts exactly the stock's normal odds, and training only
-moves away from them where the data supports it.
+Each probability logit is built as  logit(its normal odds) + learned adjustment, and both adjustment
+layers start at zero. An untrained model therefore predicts exactly the stock's normal odds, and
+training only moves away from them where the data supports it.
 """
 
 from __future__ import annotations
@@ -52,6 +53,8 @@ class KLineNet(nn.Module):
     def __init__(self, d_model: int = 64, layers: int = 2, heads: int = 4, dropout: float = 0.1) -> None:
         super().__init__()
         n_ch, n_sc, L, H = len(F.CHANNELS), len(F.SCALARS), F.LOOKBACK, len(F.HORIZONS)
+        if n_sc != 1 + 2 * H:
+            raise ValueError("SCALARS must be log_sigma, then up and beat normal odds per horizon")
         self.n_h = H
         self.stem = nn.Sequential(
             nn.Conv1d(n_ch, d_model, kernel_size=5, padding=2),
@@ -61,32 +64,45 @@ class KLineNet(nn.Module):
         )
         self.pos = nn.Parameter(torch.zeros(1, L, d_model))
         self.encoder = nn.Sequential(*[Block(d_model, heads, dropout) for _ in range(layers)], nn.LayerNorm(d_model))
+        self.month_stem = nn.Sequential(nn.Linear(len(F.MONTH_CHANNELS), d_model), nn.GELU())
+        self.month_pos = nn.Parameter(torch.zeros(1, F.MONTH_LOOKBACK, d_model))
+        self.month_encoder = nn.Sequential(*[Block(d_model, heads, dropout) for _ in range(layers)],
+                                           nn.LayerNorm(d_model))
         self.scalar_proj = nn.Linear(n_sc, d_model)
         self.trunk = nn.Sequential(
-            nn.LayerNorm(3 * d_model),
-            nn.Linear(3 * d_model, d_model),
+            nn.LayerNorm(5 * d_model),
+            nn.Linear(5 * d_model, d_model),
             nn.GELU(),
             nn.Dropout(dropout),
         )
         self.adjust = nn.Linear(d_model, H)
+        self.beat_adjust = nn.Linear(d_model, H)
         self.quant = nn.Linear(d_model, H * len(QUANTILES))
         self.logvol = nn.Linear(d_model, 1)
-        nn.init.zeros_(self.adjust.weight)
-        nn.init.zeros_(self.adjust.bias)
+        for layer in (self.adjust, self.beat_adjust):
+            nn.init.zeros_(layer.weight)
+            nn.init.zeros_(layer.bias)
 
-    def forward(self, x: torch.Tensor, s: torch.Tensor):
+    @staticmethod
+    def _prior(normal_centered: torch.Tensor) -> torch.Tensor:
+        p = (normal_centered + 0.5).clamp(0.02, 0.98)
+        return torch.log(p) - torch.log1p(-p)
+
+    def forward(self, x: torch.Tensor, m: torch.Tensor, s: torch.Tensor):
         """
-        x: (B, LOOKBACK, C) channels, s: (B, S) scalars.
-        Returns up_logit (B, H), quantiles (B, H, 3) ascending, logvol (B,), embedding (B, d).
+        x: (B, LOOKBACK, C) daily channels, m: (B, MONTH_LOOKBACK, M) monthly blocks, s: (B, S) scalars.
+        Returns up_logit (B, H), beat_logit (B, H), quantiles (B, H, 3) ascending, logvol (B,),
+        embedding (B, d).
         """
         z = self.stem(x.transpose(1, 2)).transpose(1, 2) + self.pos
         z = self.encoder(z)
-        emb = torch.cat([z[:, -1], z.mean(dim=1), self.scalar_proj(s)], dim=1)
+        zm = self.month_encoder(self.month_stem(m) + self.month_pos)
+        emb = torch.cat([z[:, -1], z.mean(dim=1), zm[:, -1], zm.mean(dim=1), self.scalar_proj(s)], dim=1)
         hdn = self.trunk(emb)
 
-        normal = (s[:, 1: 1 + self.n_h] + 0.5).clamp(0.02, 0.98)
-        prior_logit = torch.log(normal) - torch.log1p(-normal)
-        up_logit = prior_logit + self.adjust(hdn)
+        H = self.n_h
+        up_logit = self._prior(s[:, 1: 1 + H]) + self.adjust(hdn)
+        beat_logit = self._prior(s[:, 1 + H: 1 + 2 * H]) + self.beat_adjust(hdn)
 
         q = self.quant(hdn).view(-1, self.n_h, len(QUANTILES))
         # ascending quantiles: median, then positive gaps below and above
@@ -94,7 +110,7 @@ class KLineNet(nn.Module):
         lo = mid - nn.functional.softplus(q[..., 0:1])
         hi = mid + nn.functional.softplus(q[..., 2:3])
         quantiles = torch.cat([lo, mid, hi], dim=-1)
-        return up_logit, quantiles, self.logvol(hdn).squeeze(-1), hdn
+        return up_logit, beat_logit, quantiles, self.logvol(hdn).squeeze(-1), hdn
 
 
 def pinball(pred: torch.Tensor, target: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:

@@ -1,6 +1,6 @@
 // Types mirror the JSON returned by api/main.py and api/analysis.py.
 
-export type HorizonKey = '1w' | '1m' | '3m'
+export type HorizonKey = '1m' | '3m'
 
 export interface Range {
   p10: number | null

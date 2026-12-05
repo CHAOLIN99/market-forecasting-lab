@@ -23,10 +23,18 @@ def test_universe_rejects_unknown_marks(tmp_path, line):
         KD.read_universe(p)
 
 
+def test_universe_marks_can_combine(tmp_path):
+    p = tmp_path / "u.txt"
+    p.write_text("SPY no-beat\nTLT train-only\nXYZ no-beat train-only\nAAPL\n")
+    assert KD.read_served(p) == ["SPY", "AAPL"]
+    assert KD.read_no_beat(p) == ["SPY", "XYZ"]
+
+
 def test_shipped_universe_serves_no_bond_or_commodity_etf():
     served = set(KD.read_served())
     assert not served & {"TLT", "IEF", "HYG", "LQD", "GLD", "SLV"}
     assert {"SPY", "AAPL"} <= served
+    assert {"SPY", "VTI"} <= set(KD.read_no_beat())
 
 
 def test_fred_missing_days_are_dropped_not_filled():

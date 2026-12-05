@@ -22,7 +22,7 @@ An interactive website (React + FastAPI) for people with no investing experience
 - **At a glance:** three plain answers at the top of each stock page (past 12 months, how bumpy, how often it was higher a month later), using the same figure the detailed cards lead with. The details sit below, so a first-time reader is not shown everything at once.
 - **Up % / Down % forecast** from a deep-learning model trained on many stocks. It is shown only for horizons where the model beat the stock's normal odds on untouched test data; otherwise the site shows the normal odds and explains why.
 - **Candlestick (K-line) chart** with moving averages, Bollinger bands, RSI, volume, and marked candlestick patterns. It opens with only the 50- and 200-day averages; patterns, RSI and bands are one click away.
-- **Up-or-down odds** for 1 week, 1 month and 3 months, from the 50 past moments whose last 40 days looked most like today. These are always shown next to the stock's **normal odds** (how often it rose over that period across its whole history) and a **likely range**.
+- **Up-or-down odds** for 1 month and 3 months, from the 50 past moments whose last 40 days looked most like today. These are always shown next to the stock's **normal odds** (how often it rose over that period across its whole history) and a **likely range**.
 - **Track record:** a walk-forward check over the last 3 years, using only data available at each date. The similar-chart odds count as evidence only if they had a lower Brier score than the normal odds *and* won in at least 97.5% of month-block bootstrap resamples (the model gate's stability check, `kline_model/bootstrap.py`). Otherwise the normal odds are the headline figure and the similar-chart odds are shown smaller as "not reliable here". On 2026-12-05 none of MSFT, AAPL, SPY, NVDA, KO or BRK-A passed on any horizon.
 - **Plain-English readings** of trend, momentum, volatility and volume, with hover definitions for every term.
 - **Risk:** a level on a fixed volatility scale (under 20% Lower, under 35% Medium, under 55% High), how many times the S&P 500's swings that is, worst fall from a peak, beta, and "$1,000 invested" compared with the S&P 500.
@@ -111,30 +111,31 @@ Analyses are cached for 15 minutes per ticker.
 
 ### Up/down model (deep learning)
 
-`kline_model/` trains one model on many stocks and funds (`kline_model/universe.txt`, ~190 tickers; bond and commodity ETFs marked `train-only` get no model odds on the site). For 1 week, 1 month and 3 months ahead it gives:
+`kline_model/` trains one model on many stocks and funds (`kline_model/universe.txt`, ~190 tickers; bond and commodity ETFs marked `train-only` get no model odds on the site). For 1 month and 3 months ahead it gives:
 
 - **Up % and Down %**, which always add to 100%, calibrated so that "60%" means about 60% of such cases went up;
 - a **likely range** (10th–90th percentile return), scaled so 8 in 10 outcomes fall inside it;
-- **next-month volatility** (how bumpy the next month is likely to be).
+- **next-month volatility** (how bumpy the next month is likely to be);
+- **odds of beating the S&P 500**, trained and gated the same way but not shown on the site until it is rebuilt with delisted tickers (`docs/kline_data_plan.md`, decision 9).
 
-**Inputs** (`kline_model/features.py`, used for both training and serving): the last 60 daily candles as scale-free channels (return, gap, wicks, body, volume, distance from the 50/200-day averages), the S&P 500's daily move, the VIX, the stock's volatility, and its normal odds over the last 10 years. Every value at day t uses only data up to day t's close.
+**Inputs** (`kline_model/features.py`, used for both training and serving): the last 60 daily candles as scale-free channels (return, gap, wicks, body, volume, distance from the 50/200-day averages), the S&P 500's daily move and the VIX; the last 60 monthly blocks of 21 trading days (~5 years: block return, high-low range, close vs block high, volume, the S&P 500's block return); the stock's volatility; and its normal odds of rising and of beating the S&P 500 over the last 10 years. Every value at day t uses only data up to day t's close. A stock needs about 6 years of history before its first sample.
 
-**Model** (`kline_model/model.py`): convolutions over the candles, then a small Transformer, then three heads. The up/down head is `logit(normal odds) + learned adjustment`, and the adjustment starts at zero, so an untrained model predicts exactly the normal odds.
+**Model** (`kline_model/model.py`): convolutions and a small Transformer over the daily candles, a second Transformer over the monthly blocks, then four heads. The up/down and beat-the-market heads are each `logit(their normal odds) + learned adjustment`, and the adjustments start at zero, so an untrained model predicts exactly the normal odds.
 
 **Splits** (`kline_model/dataset.py`): train through 2017, validation 2018–2021 (early stopping and calibration), test 2022–today, used once. A sample belongs to a period only if its 3-month outcome also finishes inside that period.
 
 **Calibration** (`kline_model/evaluate.py`): `p = sigmoid(prior + a·(model − prior))`. Only the strength `a` is fitted, on validation. With no intercept, the validation years' market mood can't leak into the odds, and a model without signal falls back to the normal odds (`a → 0`).
 
-**Honesty gate:** for each horizon, the site shows the model's odds only if, on the test period, all four checks pass:
+**Honesty gate** (computed on the served tickers only): for each horizon and outcome, the site shows the model's odds only if, on the test period, all four checks pass:
 
 1. The Brier score beats the stock's normal odds.
 2. The log loss beats the stock's normal odds.
 3. The expected calibration error is at most 0.03.
-4. The model beats the normal odds in at least 97.5% of block-bootstrap resamples. Whole runs of months are resampled together (1 month for 1w, 3 for 1m, 6 for 3m), because overlapping outcomes make neighbouring months move together.
+4. The model beats the normal odds in at least 97.5% of block-bootstrap resamples. Whole runs of months are resampled together (3 for 1m, 6 for 3m), because overlapping outcomes make neighbouring months move together.
 
 Otherwise the site shows the normal odds and explains why. The likely range is shown only if its test coverage is 74–86%. The volatility forecast is shown only if it beats both "same as the past year" and a constant typical ratio by at least 5%, in at least 97.5% of month-block resamples. VIX enters the model with a one-day lag, so serving uses exactly the inputs training saw.
 
-**Coverage:** model odds are shown only for tickers the model was trained and tested on (`meta.json` → `data.tickers`). The test results say nothing about small caps or leveraged ETFs, so other tickers get the similar-chart odds and a note instead.
+**Coverage:** model odds are shown only for served tickers the model was trained and tested on (`meta.json` → `data.served`; `data.tickers` also lists the training-only funds). The test results say nothing about small caps or leveraged ETFs, so other tickers get the similar-chart odds and a note instead.
 
 ```bash
 python -m kline_model.data                 # cache prices (SPY + universe), VIX and the v3 context series in data/universe/ (sources in _manifest.json); needs internet

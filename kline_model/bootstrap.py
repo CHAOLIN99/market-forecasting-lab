@@ -12,7 +12,7 @@ import numpy as np
 
 MIN_BOOT_WIN = 0.975  # with ~5 years of test months, block bootstraps run optimistic; 0.975 keeps
                       # the false-pass rate for a no-skill model near 7% in simulation
-BLOCK_MONTHS = {"1w": 1, "1m": 3, "3m": 6}  # >= the outcome horizon, so blocks are ~independent
+BLOCK_MONTHS = {"1m": 3, "3m": 6}  # >= the outcome horizon, so blocks are ~independent
 N_BOOT = 500
 SAME_PROB = 1e-6  # closer than this is the same prediction (float32 rounding is ~1e-7)
 

@@ -41,6 +41,9 @@ test('stock page shows the chart, risk and odds', async ({ page }) => {
   await expect(page.locator('.chart-card canvas').first()).toBeVisible()
   await expect(page.getByRole('heading', { name: 'How risky is it?' })).toBeVisible()
   await expect(page.locator('#odds-title')).toBeVisible()
+  // Odds cover 1 month and 3 months.
+  const horizons = page.getByRole('group', { name: 'Time horizon' })
+  await expect(horizons.getByRole('button')).toHaveText(['1 month', '3 months'])
   // The volatility ratio comes from the API and reads the same in both places it appears.
   const ratio = (await page.locator('.glance').innerText()).match(/(\d+\.\d)×/)?.[1]
   expect(ratio).toBeDefined()

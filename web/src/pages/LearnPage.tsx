@@ -121,7 +121,7 @@ export function LearnPage() {
         <p>
           For the stock you choose, we take the shape of its last 40 trading days (scaled by how bumpy the stock normally is) plus the
           look of its last 5 candles. We search its whole price history for the 50 moments that looked most alike, at least two weeks
-          apart, and count how many were higher one week, one month, and three months later. With only 50 cases the count is noisy, so it
+          apart, and count how many were higher one month and three months later. With only 50 cases the count is noisy, so it
           is pulled slightly toward the stock's normal odds.
         </p>
         <p>

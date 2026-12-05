@@ -36,6 +36,8 @@ YEARS = 30
 FRED_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={}"
 MANIFEST = CACHE / "_manifest.json"
 TRAIN_ONLY = "train-only"
+NO_BEAT = "no-beat"
+MARKS = (TRAIN_ONLY, NO_BEAT)
 # context name -> FRED series id; values are as published for the reference date (lag them before use)
 FRED_CONTEXT: Dict[str, str] = {
     "VIX": "VIXCLS",
@@ -48,20 +50,22 @@ FRED_CONTEXT: Dict[str, str] = {
 YAHOO_CONTEXT: Dict[str, str] = {"DOLLAR": "DX-Y.NYB", "GOLD": "GC=F"}
 
 
-def _universe_lines(path: Path) -> List[tuple[str, bool]]:
-    """(ticker, served) for each listed ticker, in file order."""
-    out: List[tuple[str, bool]] = []
+def _universe_lines(path: Path) -> List[tuple[str, frozenset]]:
+    """(ticker, marks) for each listed ticker, in file order."""
+    out: List[tuple[str, frozenset]] = []
     seen = set()
     for n, line in enumerate(path.read_text().splitlines(), 1):
         parts = line.split("#", 1)[0].split()
         if not parts:
             continue
-        if len(parts) > 2 or (len(parts) == 2 and parts[1] != TRAIN_ONLY):
-            raise ValueError(f"{path.name} line {n}: expected 'TICKER' or 'TICKER {TRAIN_ONLY}', got {line.strip()!r}")
+        marks = frozenset(parts[1:])
+        if len(marks) != len(parts) - 1 or not marks <= set(MARKS):
+            raise ValueError(f"{path.name} line {n}: expected a ticker followed by any of {', '.join(MARKS)}, "
+                             f"got {line.strip()!r}")
         t = parts[0].upper()
         if t not in seen:
             seen.add(t)
-            out.append((t, len(parts) == 1))
+            out.append((t, marks))
     return out
 
 
@@ -72,7 +76,12 @@ def read_universe(path: Path = UNIVERSE_FILE) -> List[str]:
 
 def read_served(path: Path = UNIVERSE_FILE) -> List[str]:
     """Tickers the site may give model odds for (everything not marked train-only)."""
-    return [t for t, served in _universe_lines(path) if served]
+    return [t for t, marks in _universe_lines(path) if TRAIN_ONLY not in marks]
+
+
+def read_no_beat(path: Path = UNIVERSE_FILE) -> List[str]:
+    """Tickers with no "beats the S&P 500" outcome: SPY itself and funds that track the whole market."""
+    return [t for t, marks in _universe_lines(path) if NO_BEAT in marks]
 
 
 def price_path(ticker: str) -> Path:

@@ -35,8 +35,10 @@ def _logit(p: float) -> float:
 
 class Forecaster:
     """
-    Runs the model only for tickers it was trained and tested on (meta["data"]["tickers"]): its test
-    results say nothing about small caps, leveraged ETFs or other stocks outside that list.
+    Runs the model only for the served tickers it was trained and tested on (meta["data"]["served"]):
+    its test results say nothing about small caps, leveraged ETFs, the training-only bond and
+    commodity funds, or other tickers outside that list. The "beats the S&P 500" output is not
+    served until it is rebuilt with delisted tickers (docs/kline_data_plan.md, decision 9).
     """
 
     def __init__(self, model_dir: Path) -> None:
@@ -44,7 +46,9 @@ class Forecaster:
 
         self.dir = model_dir
         self.meta: Dict[str, Any] = json.loads((model_dir / "meta.json").read_text())
-        if self.meta.get("feature_version") != F.FEATURE_VERSION or self.meta.get("channels") != F.CHANNELS:
+        spec = {"feature_version": F.FEATURE_VERSION, "channels": F.CHANNELS, "scalars": F.SCALARS,
+                "month_channels": F.MONTH_CHANNELS, "month_lookback": F.MONTH_LOOKBACK}
+        if any(self.meta.get(k) != v for k, v in spec.items()):
             raise RuntimeError("model was trained on a different feature set; retrain it")
         ev = self.meta["evaluation"]
         for key in F.HORIZONS:
@@ -55,7 +59,7 @@ class Forecaster:
         opts.intra_op_num_threads = 1
         self.session = ort.InferenceSession(str(model_dir / "model.onnx"), opts, providers=["CPUExecutionProvider"])
         self.lock = threading.Lock()
-        self.tickers = frozenset(t.upper() for t in self.meta.get("data", {}).get("tickers", []))
+        self.tickers = frozenset(t.upper() for t in self.meta["data"]["served"])
 
     def covers(self, ticker: str) -> bool:
         return ticker.upper() in self.tickers
@@ -69,15 +73,24 @@ class Forecaster:
             "tickers": len(self.tickers),
         }
 
-    def forecast(self, df: pd.DataFrame, market: Optional[pd.DataFrame], vix: Optional[pd.Series]) -> Dict[str, Any]:
+    def forecast(self, df: pd.DataFrame, market: pd.DataFrame, vix: pd.Series) -> Dict[str, Any]:
+        # The stock and SPY are fetched and cached separately, so SPY can lag the stock by a day around
+        # the close. The monthly view needs SPY's close on the forecast day, so forecast as of the last
+        # day both have (as_of says which) rather than fill SPY.
+        df = df[df.index <= market.index.max()]
+        if len(df) < F.MIN_HISTORY:
+            years = F.MIN_HISTORY / F.TRADING_DAYS
+            return {"status": "insufficient_history",
+                    "message": f"The model needs about {years:.0f} years ({F.MIN_HISTORY} trading days) of history for this stock."}
         f = F.build_features(df, market, vix)
         t = len(df) - 1
         if not f.valid[t]:
-            return {"status": "insufficient_history",
-                    "message": f"The model needs about {F.WARMUP} trading days of history for this stock."}
-        x, s = F.window(f, t)
+            return {"status": "unavailable",
+                    "message": "Some of the model's inputs are missing for this stock's latest day "
+                               "(for example an S&P 500 price), so no model odds are shown."}
+        x, m, s = F.window(f, t)
         with self.lock:
-            up_logit, quant, logvol = self.session.run(None, {"x": x[None], "s": s[None]})
+            up_logit, _beat_logit, quant, logvol = self.session.run(None, {"x": x[None], "m": m[None], "s": s[None]})
         ev = self.meta["evaluation"]
         sigma_d = float(f.sigma[t])
         horizons: Dict[str, Any] = {}

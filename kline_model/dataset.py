@@ -10,12 +10,13 @@ period leaks into the next:
     test:   starts after VAL_END                                  (touched once, for the report)
 
 Test samples near today have unknown outcomes for some horizons; those horizons are masked.
+Tickers listed in `no_beat` (universe.txt `no-beat`) have every "beats SPY" label masked.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Collection, Dict, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -30,8 +31,10 @@ MAX_H = max(F.HORIZONS.values())
 @dataclass
 class Pool:
     channels: np.ndarray            # (N, C) all stocks' rows concatenated
+    months: np.ndarray              # (N, M) monthly block ending at each row
     scalars: np.ndarray             # (N, S)
     up: np.ndarray                  # (N, H)
+    beat: np.ndarray                # (N, H)
     ret_z: np.ndarray               # (N, H)
     logvol: np.ndarray              # (N,)
     dates: np.ndarray               # (N,) datetime64[D]
@@ -44,6 +47,10 @@ class Pool:
         offs = np.arange(-F.LOOKBACK + 1, 1)
         return self.channels[rows[:, None] + offs[None, :]]
 
+    def month_windows(self, rows: np.ndarray) -> np.ndarray:
+        """(B, MONTH_LOOKBACK, M) monthly blocks for window-end rows (valid rows never reach another ticker)."""
+        return self.months[rows[:, None] + (F.month_rows(0))[None, :]]
+
 
 def build_pool(
     frames: Dict[str, pd.DataFrame],
@@ -51,8 +58,9 @@ def build_pool(
     vix: Optional[pd.Series],
     train_end: str = TRAIN_END,
     val_end: str = VAL_END,
+    no_beat: Collection[str] = (),
 ) -> Pool:
-    parts: Dict[str, list] = {k: [] for k in ("ch", "sc", "up", "rz", "lv", "dt", "tid")}
+    parts: Dict[str, list] = {k: [] for k in ("ch", "mo", "sc", "up", "bt", "rz", "lv", "dt", "tid")}
     split_rows: Dict[str, list] = {"train": [], "val": [], "test": []}
     tickers: List[str] = []
     offset = 0
@@ -60,7 +68,7 @@ def build_pool(
     v_end = np.datetime64(pd.Timestamp(val_end).date())
 
     for ticker, df in sorted(frames.items()):
-        if len(df) < F.WARMUP + F.LOOKBACK + 10:
+        if len(df) < F.MIN_HISTORY + 10:
             print(f"[dataset] skipping {ticker}: only {len(df)} days of history")
             continue
         f = F.build_features(df, market, vix)
@@ -81,8 +89,10 @@ def build_pool(
         split_rows["test"].append(local[te] + offset)
 
         parts["ch"].append(f.channels)
+        parts["mo"].append(f.months)
         parts["sc"].append(f.scalars)
         parts["up"].append(lab.up)
+        parts["bt"].append(np.full_like(lab.beat, np.nan) if ticker in no_beat else lab.beat)
         parts["rz"].append(lab.ret_z)
         parts["lv"].append(lab.logvol)
         parts["dt"].append(dates)
@@ -94,8 +104,10 @@ def build_pool(
         raise ValueError("no ticker had enough history")
     pool = Pool(
         channels=np.concatenate(parts["ch"]),
+        months=np.concatenate(parts["mo"]),
         scalars=np.concatenate(parts["sc"]),
         up=np.concatenate(parts["up"]),
+        beat=np.concatenate(parts["bt"]),
         ret_z=np.concatenate(parts["rz"]),
         logvol=np.concatenate(parts["lv"]),
         dates=np.concatenate(parts["dt"]),
@@ -106,7 +118,8 @@ def build_pool(
     return pool
 
 
-def load_cached_pool(tickers: List[str], train_end: str = TRAIN_END, val_end: str = VAL_END) -> Pool:
+def load_cached_pool(tickers: List[str], train_end: str = TRAIN_END, val_end: str = VAL_END,
+                     no_beat: Collection[str] = ()) -> Pool:
     from kline_model.data import MARKET, load_prices, load_vix
 
     frames = {}
@@ -123,4 +136,4 @@ def load_cached_pool(tickers: List[str], train_end: str = TRAIN_END, val_end: st
     vix = load_vix()
     if market is None or vix is None:
         raise FileNotFoundError("SPY or VIX cache missing: run python -m kline_model.data")
-    return build_pool(frames, market, vix, train_end, val_end)
+    return build_pool(frames, market, vix, train_end, val_end, no_beat)
