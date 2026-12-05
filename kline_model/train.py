@@ -4,6 +4,10 @@ Train, calibrate, evaluate and export the K-line model: up/down and "beats the S
 
     python -m kline_model.train                          # full run (cluster)
     python -m kline_model.train --limit 40 --epochs 3 --out /tmp/kline_smoke   # quick check (--out required)
+    python -m kline_model.train --sample 40 --validate-only --out results/kline_sweep/base  # sweep run
+
+--validate-only stops after training and writes validation.json (validation scores per epoch); it
+never computes a test-period number, so sweep settings are chosen on validation only.
 
 Outputs (saved_models/kline/):
     model.onnx     the network, for CPU inference in the API (onnxruntime, no torch needed)
@@ -37,6 +41,7 @@ from kline_model.model import QUANTILES, KLineNet, pinball
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "saved_models" / "kline"
+SAMPLE_SEED = 0  # --sample draws the same tickers whatever --seed is, so sweep runs compare like with like
 OUTCOMES = ("up", "beat")  # label array on the Pool, logit index in the model output
 
 
@@ -61,12 +66,49 @@ def inputs(pool: D.Pool, rows: np.ndarray, dev: torch.device):
     return x, m, s
 
 
-def batch(pool: D.Pool, rows: np.ndarray, dev: torch.device):
-    up = torch.from_numpy(pool.up[rows]).to(dev)
-    bt = torch.from_numpy(pool.beat[rows]).to(dev)
-    rz = torch.from_numpy(pool.ret_z[rows]).to(dev)
-    lv = torch.from_numpy(pool.logvol[rows]).to(dev)
-    return inputs(pool, rows, dev), up, bt, rz, lv
+LABELS = ("up", "beat", "ret_z", "logvol")
+
+
+class Feeder:
+    """Training batches. With on_device the pool arrays are copied to the device once and gathered
+    there, which removes the per-batch host-to-device copy (the windows overlap heavily)."""
+
+    def __init__(self, pool: D.Pool, dev: torch.device, on_device: bool) -> None:
+        self.pool, self.dev, self.on_device = pool, dev, on_device
+        if on_device:
+            names = ("channels", "months", "scalars", *LABELS)
+            self.arr = {k: torch.from_numpy(getattr(pool, k)).to(dev) for k in names}
+            self.day_offs = torch.arange(-F.LOOKBACK + 1, 1, device=dev)
+            self.month_offs = torch.from_numpy(F.month_rows(0)).to(dev)
+
+    def __call__(self, rows: np.ndarray):
+        if not self.on_device:
+            labels = (torch.from_numpy(getattr(self.pool, k)[rows]).to(self.dev) for k in LABELS)
+            return (inputs(self.pool, rows, self.dev), *labels)
+        r = torch.from_numpy(rows).to(self.dev)
+        a = self.arr
+        xin = (a["channels"][r[:, None] + self.day_offs], a["months"][r[:, None] + self.month_offs], a["scalars"][r])
+        return (xin, *(a[k][r] for k in LABELS))
+
+
+MUON_MODULES = ("encoder.", "month_encoder.", "trunk.")
+
+
+def optimizers(model: KLineNet, args: argparse.Namespace) -> list:
+    """AdamW for everything, or Muon for the hidden 2D weight matrices and AdamW for the rest."""
+    if args.optimizer == "adamw":
+        return [torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)]
+    if not hasattr(torch.optim, "Muon"):
+        raise SystemExit(f"--optimizer muon needs torch.optim.Muon (torch >= 2.9); this is torch {torch.__version__}")
+    # Muon is meant for hidden layers only: the input stems, positions, norms, biases and output
+    # heads stay on AdamW.
+    hidden, rest = [], []
+    for name, p in model.named_parameters():
+        (hidden if p.ndim == 2 and name.startswith(MUON_MODULES) else rest).append(p)
+    return [
+        torch.optim.Muon(hidden, lr=args.lr, weight_decay=args.weight_decay, adjust_lr_fn="match_rms_adamw"),
+        torch.optim.AdamW(rest, lr=args.lr, weight_decay=args.weight_decay),
+    ]
 
 
 def _bce(logit: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
@@ -109,9 +151,14 @@ def mean_log_loss(pred: Dict[str, np.ndarray], pool: D.Pool, rows: np.ndarray) -
     return float(np.mean(losses))
 
 
-def train(args: argparse.Namespace, pool: D.Pool, dev: torch.device) -> KLineNet:
+def train(args: argparse.Namespace, pool: D.Pool, dev: torch.device) -> tuple[KLineNet, Dict]:
+    """The model at the epoch validation picked, and {"best_epoch", "epochs": one record per epoch (0 = the normal odds)}."""
     model = KLineNet(d_model=args.d_model, layers=args.layers, heads=args.heads, dropout=args.dropout).to(dev)
-    opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
+    opts = optimizers(model, args)
+    feed = Feeder(pool, dev, args.gpu_data)
+    # BF16 only speeds up training steps. Validation and evaluation run in float32, the precision
+    # of the exported ONNX model, so the epoch choice and the gate score the model the site would run.
+    amp = torch.autocast(dev.type, dtype=torch.bfloat16, enabled=args.bf16)
     rng = np.random.default_rng(args.seed)
     tr = pool.splits["train"]
     va = pool.splits["val"]
@@ -132,7 +179,8 @@ def train(args: argparse.Namespace, pool: D.Pool, dev: torch.device) -> KLineNet
         return {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
 
     # Epoch 0: the untrained probability heads predict exactly the normal odds. Training must beat this.
-    best, _ = validate()
+    best, aux0 = validate()
+    history = [{"epoch": 0, "val_log_loss": best, "val_range_vol_loss": aux0}]
     best_state, best_epoch = snap(), 0
     best_aux, best_aux_state = math.inf, None
     bad = 0
@@ -146,14 +194,20 @@ def train(args: argparse.Namespace, pool: D.Pool, dev: torch.device) -> KLineNet
         rows = rng.choice(tr, size=min(len(tr), args.epoch_samples), replace=False)
         total = 0.0
         for i in range(0, len(rows), args.batch_size):
-            xin, up, bt, rz, lv = batch(pool, rows[i: i + args.batch_size], dev)
-            loss = loss_fn(model(*xin), up, bt, rz, lv, args.w_quantile, args.w_vol)
-            opt.zero_grad(set_to_none=True)
+            xin, up, bt, rz, lv = feed(rows[i: i + args.batch_size])
+            with amp:
+                out = model(*xin)
+            loss = loss_fn([o.float() for o in out], up, bt, rz, lv, args.w_quantile, args.w_vol)
+            for opt in opts:
+                opt.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            opt.step()
+            for opt in opts:
+                opt.step()
             total += loss.item() * len(up)
         val_ll, val_aux = validate()
+        history.append({"epoch": epoch, "train_loss": total / len(rows), "val_log_loss": val_ll,
+                        "val_range_vol_loss": val_aux, "seconds": round(time.time() - t0, 1)})
         print(f"[train] epoch {epoch}: train loss {total / len(rows):.4f}, val log loss {val_ll:.5f}, "
               f"val range/vol loss {val_aux:.5f} ({time.time() - t0:.0f}s)")
         if val_aux < best_aux:
@@ -177,7 +231,7 @@ def train(args: argparse.Namespace, pool: D.Pool, dev: torch.device) -> KLineNet
     else:
         print(f"[train] using epoch {best_epoch}")
         model.load_state_dict(best_state)
-    return model
+    return model, {"best_epoch": best_epoch, "epochs": history}
 
 
 def summary_matrix(pool: D.Pool, rows: np.ndarray, chunk: int = 20000) -> np.ndarray:
@@ -396,7 +450,9 @@ def write_report(meta: Dict, path: Path) -> None:
 def main(argv: Optional[list] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--universe", type=Path, default=Path(__file__).resolve().parent / "universe.txt")
-    ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--limit", type=int, default=0, help="first N universe tickers (smoke run)")
+    ap.add_argument("--sample", type=int, default=0,
+                    help="N universe tickers drawn at random with a fixed seed (sweep run)")
     ap.add_argument("--train-end", default=D.TRAIN_END)
     ap.add_argument("--val-end", default=D.VAL_END)
     ap.add_argument("--epochs", type=int, default=30)
@@ -414,22 +470,40 @@ def main(argv: Optional[list] = None) -> int:
     ap.add_argument("--w-quantile", type=float, default=0.5)
     ap.add_argument("--w-vol", type=float, default=0.2)
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--optimizer", choices=("adamw", "muon"), default="adamw")
+    ap.add_argument("--gpu-data", action="store_true", help="keep the pool arrays on the training device")
+    ap.add_argument("--bf16", action="store_true", help="BF16 autocast for training steps (CUDA only)")
+    ap.add_argument("--validate-only", action="store_true",
+                    help="stop after training and write validation.json; computes no test-period number")
     ap.add_argument("--out", type=Path, default=OUT)
     args = ap.parse_args(argv)
-    if args.limit and args.out.resolve() == OUT.resolve():
-        ap.error("--limit is a smoke run: pass --out so the deployed model in saved_models/kline is not overwritten")
+    if args.limit and args.sample:
+        ap.error("pass --limit or --sample, not both")
+    partial = args.limit or args.sample or args.validate_only
+    if partial and args.out.resolve() == OUT.resolve():
+        ap.error("--limit, --sample and --validate-only are trial runs: pass --out so saved_models/kline is not overwritten")
 
     seed_all(args.seed)
     tickers = read_universe(args.universe)
     if args.limit:
         tickers = tickers[: args.limit]
+    if args.sample:
+        if args.sample > len(tickers):
+            ap.error(f"--sample {args.sample} is more than the {len(tickers)} universe tickers")
+        pick = np.random.default_rng(SAMPLE_SEED).choice(len(tickers), size=args.sample, replace=False)
+        tickers = [tickers[i] for i in sorted(pick)]
     served = set(read_served(args.universe))
     pool = D.load_cached_pool(tickers, args.train_end, args.val_end, set(read_no_beat(args.universe)), served)
     weights = D.fit_shrink_weights(pool, D.served_rows(pool, pool.splits["val"], served))
     D.apply_shrink(pool, weights)
     print(f"[train] normal-odds weights (1 = own rate only): {dict(zip(F.SCALARS[1:], weights.round(2)))}")
     dev = device()
-    model = train(args, pool, dev)
+    if args.bf16 and dev.type != "cuda":
+        ap.error(f"--bf16 needs a CUDA GPU; this run would use {dev.type}")
+    model, history = train(args, pool, dev)
+    if args.validate_only:
+        write_validation(args, pool, weights, history)
+        return 0
     ev = evaluate_all(model, pool, dev, args, served)
 
     # Build every artifact in a staging folder and check it before replacing the served model, so a
@@ -469,6 +543,28 @@ def main(argv: Optional[list] = None) -> int:
     _replace_dir(stage, args.out)
     print((args.out / "report.md").read_text())
     return 0
+
+
+def write_validation(args: argparse.Namespace, pool: D.Pool, weights: np.ndarray, history: Dict) -> None:
+    """validation.json for a sweep run: settings, tickers and the per-epoch validation scores."""
+    epochs = history["epochs"]
+    best = epochs[history["best_epoch"]]
+    out = {
+        "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "feature_version": F.FEATURE_VERSION,
+        "tickers": pool.tickers,
+        "windows": {k: int(len(v)) for k, v in pool.splits.items() if k != "test"},
+        "normal_odds_weights": {k: float(w) for k, w in zip(F.SCALARS[1:], weights)},
+        "best_epoch": best["epoch"],
+        "best_val_log_loss": best["val_log_loss"],
+        "normal_odds_val_log_loss": epochs[0]["val_log_loss"],
+        "epochs": epochs,
+        "config": {k: (str(v) if isinstance(v, Path) else v) for k, v in vars(args).items()},
+    }
+    args.out.mkdir(parents=True, exist_ok=True)
+    (args.out / "validation.json").write_text(json.dumps(out, indent=1))
+    print(f"[train] validation only: best epoch {best['epoch']}, val log loss {best['val_log_loss']:.5f} "
+          f"(normal odds {epochs[0]['val_log_loss']:.5f}); wrote {args.out / 'validation.json'}")
 
 
 def normal_odds_meta(pool: D.Pool, weights: np.ndarray) -> Dict:

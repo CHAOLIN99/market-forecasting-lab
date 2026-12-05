@@ -38,7 +38,9 @@ scripts/check.sh --staged                              # every commit check (pre
 python -m kline_model.data                             # cache universe prices + VIX (needs internet; login node)
 python -m kline_model.screen --out results/kline_screen  # screen candidate inputs on train/validation only (CPU, no test data)
 python -m kline_model.train --limit 40 --epochs 3 --epoch-samples 60000 --out <scratch dir>  # smoke run; never overwrite saved_models/kline
-sbatch scripts/sbatch_kline.sh                         # full training on the cluster
+sbatch scripts/sbatch_kline_sweep.sh                   # settings sweep on 40 tickers, validation only (array job)
+python -m kline_model.sweep results/kline_sweep        # rank the sweep settings
+sbatch scripts/sbatch_kline.sh                         # full training on the cluster (add the sweep's winning flags)
 ```
 
 Environment: `PRICE_PROVIDER`, `TIINGO_API_KEY`, `KLINE_MODEL_DIR`, `RATE_LIMIT_PER_MIN`, `TRUST_PROXY` (see README).
@@ -96,6 +98,7 @@ The Candle Compass site in `web/` is the one approved exception: the user explic
 | `tests/` | pytest suite for `api/` and `kline_model/` (`.venv/bin/python -m pytest tests -q`); `fixtures.py` synthetic prices; `e2e_api.py` API for browser tests |
 | `web/e2e/` | Playwright browser tests (`site.spec.ts` synthetic data, `live.spec.ts` deployed site) |
 | `scripts/sbatch_kline.sh` | Slurm job for `python -m kline_model.train` |
+| `scripts/sbatch_kline_sweep.sh` | Slurm array job: settings sweep with `--validate-only` (no test numbers) |
 
 Treat current implementation and configuration as authoritative if documentation and code disagree. Check before assuming a documented behavior still exists.
 

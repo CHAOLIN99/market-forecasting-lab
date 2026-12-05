@@ -169,7 +169,9 @@ Empty until the section 5 tests run.
   calibration slope `a` is then fitted on validation separately, so a head the chosen epoch didn't
   improve is pulled back toward its normal odds (approved by the owner 2026-12-05).
 - Speed changes already approved: data kept on the GPU with BF16, a small-sample sweep before the
-  full run, and Muon as an optimizer option compared on validation only.
+  full run, and Muon as an optimizer option compared on validation only. Implemented as
+  `--gpu-data`, `--bf16` (training steps only; validation, the gate and the export stay float32),
+  `--optimizer muon`, and `--sample 40 --validate-only` in `scripts/sbatch_kline_sweep.sh`.
 - No model is deployed today (the site reports `not_deployed`); that stays so until a v3 run is produced and checked.
 
 ## 10. Open decisions for the owner
