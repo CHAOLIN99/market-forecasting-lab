@@ -1,4 +1,17 @@
-# Candle Compass: K-line analyzer for new investors
+# Market Forecasting Lab
+
+Two projects share this repository and one Python environment: **Candle Compass**, a website that shows beginners calibrated up/down odds for US stocks, and a **research pipeline** that tests next-day return forecasts for five tech stocks. No trained models or results are committed right now; see [Status](#status).
+
+## Status
+
+Trained models and results were removed on 2026-12-05. The research results predated fixes to ensemble fitting and baseline alignment, and the first K-line model is being replaced under a new data plan ([docs/kline_data_plan.md](docs/kline_data_plan.md)). Until the next training runs:
+
+- the Candle Compass site works but reports the up/down model as not deployed (chart analysis and similar-chart odds still work);
+- the research dashboard shows "Dashboard data not found" until `run_experiment.py` regenerates `results/`.
+
+The first K-line run (2026-12-05, 181 tickers) is in git history (commit `3b2b0c7`). It failed the gate on all three horizons: validation picked epoch 0, so its up/down odds equalled the normal odds (test AUC 0.49–0.50). Its likely range (79–81% test coverage) and volatility forecast passed. The normal odds themselves were not well calibrated on 2022+ for 1 month and 3 months (ECE 0.053 and 0.079).
+
+## Candle Compass: K-line analyzer for new investors
 
 An interactive website (React + FastAPI). Pick any stock or fund and it shows:
 
@@ -99,21 +112,19 @@ Read `saved_models/kline/report.md` before trusting anything. It lists, per hori
 
 - The universe is today's survivors, which biases the model toward "up". With Tiingo you can add delisted tickers.
 - Nearby test samples overlap (3-month outcomes and stocks on the same day move together), which is why the gate resamples whole months.
-- The first full run (2026-12-05, 181 tickers) failed the gate on all three horizons. Validation picked epoch 0, so the served up/down odds equal the normal odds (test AUC 0.49–0.50). The likely range (79–81% test coverage) and the volatility forecast passed.
-- The normal odds themselves were not well calibrated on the 2022+ test period for 1 month and 3 months (ECE 0.053 and 0.079): the stocks rose less often than their earlier history suggested.
 
 ---
 
-# Research pipeline: next-day stock prediction
+## Research pipeline: next-day stock prediction
 
 End-to-end, reproducible next-day price prediction for **META, NVDA, AMD, MSFT, QCOM** (and an `^GSPC` benchmark), with an offline browser dashboard. Training runs on the BYU supercomputer (Slurm, see [section 2b](#2b-training-on-the-supercomputer)); the dashboard and prediction server run locally.
 
 ---
 
-## 1. Quick start (local: view results, no training)
+## 1. Quick start (local: view results after a training run)
 
 ```bash
-git pull                                    # fetch results/ + saved_models/ produced on the supercomputer
+git pull                                    # fetch results/ + saved_models/ once a cluster run has committed them
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python server.py --open
@@ -167,7 +178,7 @@ All training runs on the cluster, not locally. Compute nodes may have no interne
 
 ```bash
 # on the login node
-git clone https://github.com/CHAOLIN99/stock-test-2.git && cd stock-test-2   # or: git pull
+git clone https://github.com/CHAOLIN99/market-forecasting-lab.git && cd market-forecasting-lab   # or: git pull
 bash scripts/setup.sh                       # uv venv (Python 3.12) + requirements + any missing data caches
 
 sbatch scripts/sbatch_train.sh              # full pipeline, all tickers, one A100 job
@@ -251,7 +262,7 @@ Prices are cached for 15 minutes and macro data for 6 hours, so the first reques
 | `results/charts_data.json` | **Dashboard payload** — the only file the frontend reads |
 | `report.md` | Markdown report summarizing metrics and choices |
 
-The committed `results/`, `report.md` and `saved_models/stacking_*` predate the 2026-12-05 fixes to ensemble fitting and baseline alignment. Rerun `sbatch scripts/sbatch_train.sh` before quoting ensemble or baseline numbers.
+None of these are committed at the moment (see [Status](#status)); a full `run_experiment.py` run creates them.
 
 ---
 

@@ -1,4 +1,4 @@
-# CLAUDE.md: stock-test-2
+# CLAUDE.md: market-forecasting-lab
 
 This file is the engineering contract for AI coding agents in this repository. It is loaded into every session. Follow it before changing code, data, model training, generated results, or either frontend. Optimize for correctness, reproducibility, and inspectability, not code volume, model complexity, or attractive charts.
 
@@ -41,11 +41,11 @@ Environment: `PRICE_PROVIDER`, `TIINGO_API_KEY`, `KLINE_MODEL_DIR`, `RATE_LIMIT_
 
 ### Known gaps (as of 2026-12-05)
 
-- The first full K-line run (`saved_models/kline/`, 2026-12-05, 181 tickers) failed the up/down gate on every horizon; validation picked epoch 0, so the site shows the normal odds. Range and volatility passed. On 2022+ the normal odds were themselves miscalibrated for 1m/3m (ECE 0.053/0.079).
+- No trained models or results are committed (removed 2026-12-05). The site reports the up/down model as `not_deployed`; the research dashboard has no `results/charts_data.json` until `run_experiment.py` runs.
+- The first full K-line run (2026-12-05, 181 tickers; commit `3b2b0c7`) failed the up/down gate on every horizon; validation picked epoch 0. Range and volatility passed. On 2022+ the normal odds were themselves miscalibrated for 1m/3m (ECE 0.053/0.079).
 - The v3 data plan (`docs/kline_data_plan.md`) is a draft awaiting approval. Do not download data or train for it until the owner approves.
 - Public launch needs a Tiingo key; yfinance is dev-only.
 - The training universe is today's surviving large caps (survivorship bias); the gate result applies only to that universe.
-- Research pipeline: the stacking/voting fix and the baseline alignment fix (both 2026-12-05) change results, so `saved_models/stacking_*`, `results/` and `report.md` predate them. Rerun `sbatch scripts/sbatch_train.sh` before quoting ensemble or baseline results.
 - Research pipeline methodology issues still open (need approval): mixed log/simple returns in `sharpe_vs_bench`, forward-filled predictors, classification metrics scored on 1-day signs.
 
 ## 1. Non-negotiable principles
