@@ -147,7 +147,9 @@ Screen of 2026-12-05 (`python -m kline_model.screen --out results/kline_screen`;
 `results/kline_screen/screening.md`). Data: the download in section 6. 11 inputs x 4 outcome/horizon
 pairs = 44 tests on the 500 served tickers, 600,000 sampled training rows (through 2017) and 436,303
 validation rows (2018-2021). With no signal anywhere about 1.1 tests would pass by luck. The test
-period was not read.
+period was not read. Context series use the previous trading day's value, except WTI oil, which uses
+the value 5 trading days back: on the download day FRED's oil series was 3 trading days behind the
+others, so a one-day lag would have read prices not yet published (`features.CONTEXT_LAG`).
 
 **Placebos: 6 of 44 passed** (momentum on up 3m, beat 1m and beat 3m; VIX on beat 1m and 3m; the
 dollar on beat 1m), against about 1 expected. By this section's own rule the screen was too loose.
@@ -161,7 +163,7 @@ and its own placebo fails the same test** (`screen.counts`). This changed one ou
 
 | Input | Passed alone (placebo failed) | Kept after the joint check |
 |---|---|---|
-| mom_12_1 (12-month momentum) | up 1m | no (adds nothing next to the others) |
+| mom_12_1 (12-month momentum) | up 1m | up (barely: leaving it out costs 0.07 x1e-4 on up 1m) |
 | log_sigma (volatility) | up 1m, up 3m | up (already a model input) |
 | spy_trend (S&P 500 12-month trend) | up 1m, up 3m | up |
 | vix | up 1m, up 3m | up (already a model input: the daily VIX channel) |
@@ -170,15 +172,18 @@ and its own placebo fails the same test** (`screen.counts`). This changed one ou
 | term_spread (10y - 3m Treasury) | beat 1m | beat |
 | rev_5y_1y, small_vs_large, dollar_12m, gold_12m | none | no |
 
-So the model gains four scalar inputs: `spy_trend`, `credit_spread`, `oil_12m` and `term_spread`, all
-from SPY or FRED (no Yahoo-only series is kept, so serving needs no new licensed source).
+So the model gains five scalar inputs: `mom_12_1`, `spy_trend`, `credit_spread`, `oil_12m` and
+`term_spread`, all from the stock's prices, SPY or FRED (no Yahoo-only series is kept, so serving needs
+no new licensed source).
 
 Weaknesses to keep in mind when reading the full run:
 - Every kept "up" input except volatility is market-wide timing. Validation holds about 48 months of
   one market path, and the placebo results show date-level series can pass by luck. The 2022+
   honesty gate is the real check.
-- oil_12m passed only for 3 months (win share 0.988, just above 0.975), and 2020's oil crash and
-  rebound fall inside validation.
+- oil_12m passed only for 3 months (win share 0.996), and 2020's oil crash and rebound fall inside
+  validation.
+- mom_12_1 is kept on a margin of 0.07 x1e-4; its placebo passed on three other tests, so its
+  passes may reflect a lasting trait of each stock more than timing.
 - The beat outcome is not served (decision 9); term_spread is kept for it on one horizon only.
 
 ## 8. Expectations

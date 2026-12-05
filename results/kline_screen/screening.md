@@ -38,15 +38,15 @@ Screened 11 inputs x 4 outcome/horizon pairs = 44 tests on 500 served tickers (6
 | dollar_12m | up_3m | +0.019 | -2.42 | 0.236 | no | -5.58 | 0.494 | no |
 | dollar_12m | beat_1m | -0.012 | -0.37 | 0.260 | no | 3.85 | 0.994 | yes |
 | dollar_12m | beat_3m | -0.028 | -1.16 | 0.364 | no | 3.51 | 0.898 | no |
-| oil_12m | up_1m | -0.023 | 9.43 | 0.912 | no | -0.28 | 0.544 | no |
-| oil_12m | up_3m | -0.087 | 66.75 | 0.988 | **yes** | 2.58 | 0.554 | no |
-| oil_12m | beat_1m | +0.016 | -1.22 | 0.230 | no | 5.25 | 0.962 | no |
-| oil_12m | beat_3m | +0.039 | -10.54 | 0.152 | no | 8.64 | 0.902 | no |
+| oil_12m | up_1m | -0.025 | 11.25 | 0.936 | no | -0.55 | 0.540 | no |
+| oil_12m | up_3m | -0.092 | 73.31 | 0.996 | **yes** | 4.99 | 0.578 | no |
+| oil_12m | beat_1m | +0.016 | -1.19 | 0.236 | no | 4.97 | 0.964 | no |
+| oil_12m | beat_3m | +0.038 | -10.19 | 0.170 | no | 8.11 | 0.900 | no |
 | gold_12m | up_1m | -0.037 | -7.89 | 0.134 | no | -90.49 | 0.160 | no |
 | gold_12m | up_3m | -0.082 | -33.24 | 0.090 | no | -113.26 | 0.192 | no |
 | gold_12m | beat_1m | -0.006 | 0.49 | 0.872 | no | 4.01 | 0.856 | no |
 | gold_12m | beat_3m | +0.003 | -0.32 | 0.230 | no | 2.28 | 0.880 | no |
 
 Passed alone (placebo failed): up ['mom_12_1', 'log_sigma', 'spy_trend', 'vix', 'credit_spread', 'oil_12m']; beat ['term_spread'].
-Kept after the joint leave-one-out check: up ['log_sigma', 'spy_trend', 'vix', 'credit_spread', 'oil_12m']; beat ['term_spread'].
+Kept after the joint leave-one-out check: up ['mom_12_1', 'log_sigma', 'spy_trend', 'vix', 'credit_spread', 'oil_12m']; beat ['term_spread'].
 Placebos that passed: ['dollar_12m/beat_1m', 'mom_12_1/beat_1m', 'mom_12_1/beat_3m', 'mom_12_1/up_3m', 'vix/beat_1m', 'vix/beat_3m'].

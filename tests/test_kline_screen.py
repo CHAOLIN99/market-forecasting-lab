@@ -28,7 +28,8 @@ def test_context_inputs_use_the_previous_trading_day():
     assert x["credit_spread"].iloc[t] == pytest.approx(ctx["BAA10Y"].iloc[t - 1])
     assert x["term_spread"].iloc[t] == pytest.approx(ctx["DGS10"].iloc[t - 1] - ctx["DGS3MO"].iloc[t - 1])
     assert x["vix"].iloc[t] == pytest.approx(np.log(ctx["VIX"].iloc[t - 1] / 20))
-    assert x["oil_12m"].iloc[t] == pytest.approx(np.log(ctx["OIL"].iloc[t - 1] / ctx["OIL"].iloc[t - 1 - 252]))
+    # oil is published several days late, so it waits a week
+    assert x["oil_12m"].iloc[t] == pytest.approx(np.log(ctx["OIL"].iloc[t - 5] / ctx["OIL"].iloc[t - 5 - 252]))
     # a FRED gap (no value that day) carries the last published value forward, never a later one
     sparse = {**ctx, "BAA10Y": ctx["BAA10Y"].drop(m.index[t - 1])}
     y = F.candidate_inputs(df, m, None, sparse)
@@ -56,7 +57,8 @@ def test_negative_oil_price_gives_no_value():
     oil.iloc[300] = -37.0
     df = synthetic(400, 1).set_axis(idx)
     x = F.candidate_inputs(df, df, None, {"OIL": oil})
-    assert np.isnan(x["oil_12m"].iloc[301]) and np.isfinite(x["oil_12m"].iloc[303])
+    lag = F.CONTEXT_LAG["OIL"]
+    assert np.isnan(x["oil_12m"].iloc[300 + lag]) and np.isfinite(x["oil_12m"].iloc[300 + lag + 1])
 
 
 def test_offset_logistic_recovers_the_weight_and_ignores_the_offset():
