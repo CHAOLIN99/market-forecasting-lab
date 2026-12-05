@@ -1,0 +1,247 @@
+# K-line model v3: data plan and relationship map
+
+Status: **DRAFT, decisions 1-5 made; awaiting final approval.** Nothing in this plan is downloaded or trained until the owner approves it.
+Drafted 2026-12-05.
+
+## 1. Goal
+
+Give a beginner calibrated odds that a stock they pick will be higher or lower **one month from now**,
+using a broad view of the US market and economy, and beat that stock's normal odds on data the model
+never saw. If it can't, the site keeps showing the normal odds (the honesty gate is unchanged).
+
+## 2. Decisions made so far (owner, 2026-12-05)
+
+| Decision | Choice |
+|---|---|
+| History the model reads | About **5 years** per stock |
+| What it predicts | Up/down odds for **1 month and 3 months**; 1 week is dropped |
+| Training examples | All S&P 500, Russell 1000 and Dow members, plus broad, sector and other ETFs |
+| Rule for every input | Must pass the three filters in section 5, or it stays out |
+| Second outcome | Add "beats the S&P 500" odds next to up/down (section 12) |
+| Training | None until this plan is approved |
+
+Why 5 years in, 1 month out fits the research: the two best-documented price effects for individual
+stocks are measured on monthly returns over multi-year histories (12-month momentum, 3-5 year
+reversal), and the 2022+ test period holds about 58 monthly outcomes, enough for the gate's block
+bootstrap. A 1-year horizon would leave about 4 independent test years, too few to verify honestly.
+
+## 3. What the model reads (proposal)
+
+Two views of the same stock, both scale-free and causal (only data known at the close of day t):
+
+| View | Length | Per-step values | What it captures |
+|---|---|---|---|
+| Daily candles (kept from v2) | last 60 trading days | the 10 current channels | short-term chart shape |
+| Monthly candles (new) | last 60 blocks of 21 trading days (~5 years) | block return, high-low range, close vs block high, volume vs median, market (SPY) block return, all scaled by the stock's own volatility | momentum, long-term reversal, how the stock moved with the market |
+
+Monthly blocks end at day t (not calendar months), so there is never a half-finished month and
+training and serving compute them identically. A stock needs about 6 years of history before its
+first sample (5 years of blocks plus the volatility warm-up). Market-wide context (section 4) is
+added to both views as extra channels.
+
+Horizons (decided 2026-12-05): **1 month** (main) and **3 months**. 1 week is dropped: it was the
+weakest v2 result and is outside the plan's monthly scope. The 3-month gate uses 6-month bootstrap
+blocks, as in v2.
+
+## 4. Relationship map
+
+Each row is a candidate input with its reason, evidence and data. "Candidate" means it still has to
+pass the test in section 5; nothing here is accepted yet.
+
+### Stock-level (from the stock's own prices)
+
+| Input | Hypothesis | Evidence | Data | Status |
+|---|---|---|---|---|
+| Past 12 months' return, skipping the last month | Recent winners keep outperforming for months | Jegadeesh & Titman (1993), momentum | Prices, already cached | Candidate (strong) |
+| Past 3-5 years' return | Long-run winners tend to fall back | De Bondt & Thaler (1985), long-term reversal | Prices, needs the 5-year view | Candidate (strong) |
+| Daily chart shape (60 candles) | Recent price patterns carry information about the next month | Jiang, Kelly & Xiu (2023): a neural net on chart images predicted 5/20/60-day direction out of sample | Already used | Kept; retested |
+| Own volatility | Riskier stocks behave differently | Ang, Hodrick, Xing & Zhang (2006), idiosyncratic volatility | Already used | Kept; retested |
+| Sector ETF vs market, past 12 months | Whole sectors trend | Moskowitz & Grinblatt (1999), industry momentum | Sector ETFs (cached) + a sector label per stock | Candidate |
+
+### Market and economy (same value for every stock on a day)
+
+| Input | Hypothesis | Evidence | Data and timing | Status |
+|---|---|---|---|---|
+| S&P 500 return and trend | Market direction moves most stocks | Moskowitz, Ooi & Pedersen (2012), time-series momentum | SPY, already used | Kept; retested |
+| VIX | Fear level changes near-term odds | Mixed at monthly horizons | FRED VIXCLS, lagged 1 day, already used | Kept; retested |
+| Yield curve: 10-year minus 3-month Treasury | Inversions come before recessions and weak markets | Fama & French (1989); Estrella & Mishkin (1998) | FRED DGS10, DGS3MO, daily from 1981; lag 1 day | Candidate |
+| Credit spread: Moody's Baa minus 10-year Treasury | Rising spreads signal financial stress | Fama & French (1989); Gilchrist & Zakrajšek (2012) | FRED BAA10Y (daily, 1986+; verify availability). Not ICE BofA: FRED keeps only 3 years of it since April 2026 | Candidate |
+| Small caps vs large caps (IWM vs SPY) | Risk appetite | Weak, mostly descriptive | ETFs, cached | Test; low expectation |
+| US dollar (broad index) | Global money flows, exporters' earnings | Weak market-wide; sector-specific | ICE dollar index DX-Y.NYB (Yahoo, long history); FRED DTWEXBGS starts only in 2006 | Test; low expectation (owner: keep, 2026-12-05) |
+| Oil | Energy costs, inflation | Driesprong, Jacobsen & Maat (2008), but contested | FRED DCOILWTICO or USO | Test; low expectation (owner: keep, 2026-12-05) |
+| Gold | Inflation and fear hedge | Weak and inconsistent for stock returns | Gold futures GC=F (Yahoo, from ~2000); GLD starts only in late 2004 | Test; low expectation (owner: keep, 2026-12-05) |
+
+### Excluded, with the reason
+
+| Input | Why it's out |
+|---|---|
+| Bitcoin | Data starts in 2014, so it overlaps under 4 years of the training period (ends 2017): too little to learn from or verify. No long-run evidence for stock returns. |
+| Valuation (P/E, dividend yield, CAPE) | Among the stronger long-horizon results (Campbell & Shiller 1988), but needs fundamentals data the project doesn't have. Possible later, with a licensed source. |
+| ICE BofA high-yield spread | FRED serves only the last 3 years since April 2026; replaced by BAA10Y. |
+
+## 5. The three filters every input must pass
+
+1. **Hypothesis:** a written reason it should change a stock's 1-month up/down odds (column above).
+2. **Evidence:** published, peer-reviewed work for the relationship at roughly this horizon.
+3. **Our own test, before any full training run, on training and validation data only:**
+   - Fit a logistic model on the training period with the stock's normal odds as a fixed offset
+     (`logit(normal) + w * input`), so it can only win by adding information.
+   - Score it on validation (2018-2021): log loss vs the normal odds, plus the 3-month-block bootstrap.
+   - Keep the input if validation log loss improves and the bootstrap win share is at least 0.90.
+   - Then test the kept inputs together, to catch ones that only repeat each other.
+   - Record every result (kept or dropped) in section 7 of this file.
+   - The 2022+ test period is not touched. It is used once, by the full run's honesty gate.
+
+History rule: an input must cover the whole training period (first windows ~2002). Series that
+start later are not padded or back-filled; they use a longer-history source or are dropped.
+Start dates in section 4 are to be confirmed when the data is downloaded.
+
+Validation is also used to pick the training epoch, so it is not a clean second test: the honesty
+gate on the untouched test period stays the only verdict that reaches the site.
+
+## 6. Training examples (universe)
+
+| Group | About | Source (development) | Note |
+|---|---|---|---|
+| S&P 500 + Russell 1000 + Dow members | ~1,000 stocks | Index member lists; prices from Yahoo | Today's members only: survivorship bias (failed or removed companies are missing) |
+| Broad ETFs | SPY, VTI, QQQ, DIA, IWM, MDY | Yahoo | |
+| Sector ETFs | the 11 Select Sector SPDRs | Yahoo | Also used for the sector input |
+| Style ETFs | IVE (value), IVW (growth) | Yahoo | |
+| Bond and commodity ETFs | TLT, IEF, HYG, LQD, GLD, SLV | Yahoo | **Training only** (decided 2026-12-05): no model odds on the site |
+
+Yahoo is for development only (project rule). A public model needs licensed data (Tiingo), which
+also offers some delisted tickers to reduce survivorship bias.
+
+## 7. Filter results
+
+Empty until the section 5 tests run.
+
+## 8. Expectations
+
+- Most published market predictors fail out of sample (Welch & Goyal 2008). The filters exist for that reason.
+- Machine-learning studies of monthly US stock returns find real but small predictability
+  (Gu, Kelly & Xiu 2020). Odds near 50-60% that are well calibrated are a good outcome; large
+  edges would be suspicious.
+- The v2 model never beat the normal odds. More data and better inputs improve the chances, not the guarantee.
+- The normal odds were too optimistic in 2022+ (3-month: ~70% predicted vs 58% actual); fixed in v3 (section 13).
+  predicted vs 58% actual).
+
+## 9. Code changes after approval (summary)
+
+- `kline_model/features.py`: monthly-block view and approved context channels, horizons 1m and 3m
+  (1w removed); `FEATURE_VERSION` 3.
+- Site and API: 1 week disappears everywhere. `api/analysis.py` (similar-charts odds, track record,
+  normal odds) uses the same `HORIZONS` list, and `web/src/api.ts` types `HorizonKey` as 1w/1m/3m.
+- `kline_model/data.py`: download the new universe, ETFs and FRED series; record source and dates.
+- `kline_model/universe.txt`: the section 6 list, with each ticker marked as served or training-only.
+  `meta.json` then records two lists: `data.tickers` (everything trained on) and a new
+  `data.served` (stocks and stock ETFs). The site gives model odds only for `data.served`;
+  bond and commodity ETFs get the `not_covered` message like any other ticker outside it.
+  The honesty gate is computed on served tickers only, so its verdict matches what the site shows.
+- `kline_model/model.py`: a second encoder for the monthly view.
+- A screening script for section 5, run on the login node or locally (cheap, no GPU).
+- Speed changes already approved: data kept on the GPU with BF16, a small-sample sweep before the
+  full run, and Muon as an optimizer option compared on validation only.
+- `saved_models/kline` v2 stays deployed until a v3 run is produced and checked.
+
+## 10. Open decisions for the owner
+
+1. ~~Horizons~~ **Decided 2026-12-05: 1 month + 3 months; 1 week dropped.**
+2. ~~Bond and commodity ETFs~~ **Decided 2026-12-05: training only, no model odds on the site.**
+3. ~~Gold, oil and the dollar~~ **Decided 2026-12-05: keep as test inputs; section 5 decides.**
+4. ~~Normal-odds optimism~~ **Decided 2026-12-05: fix as part of v3** (section 13).
+5. ~~Outcome: keep "up vs down" alone, or also predict "beats the market"?~~ **Decided 2026-12-05: add it** (section 12).
+
+## 11. Comparison with other projects (surveyed 2026-12-05)
+
+Other projects can't confirm this plan will work on our data; only section 5 and the honesty gate can.
+What they show is which design choices held up elsewhere.
+
+| Design choice | Our plan | Others | Fit |
+|---|---|---|---|
+| Candlestick input | 60 daily + 60 monthly-block candles | Jiang, Kelly & Xiu (JF 2023): CNN on chart images, 5/20/60-day up/down probability, out-of-sample signal that fades with horizon. Kronos (AAAI 2026): K-line foundation model, context up to 512 candles | Matches |
+| Pooled model across many stocks | ~1,000 stocks + ETFs | Qlib, Kronos and Jiang-Kelly-Xiu all pool thousands of stocks | Matches |
+| Outcome | Absolute up/down | Qlib and Kronos are scored on **cross-sectional ranking** (Rank IC: which stocks beat the others); Jiang-Kelly-Xiu evaluate with long-short portfolios | **Gap: see below** |
+| Size of edge expected | Small | Qlib LightGBM on Alpha158 (Chinese CSI 300 stocks): IC about 0.04-0.05, i.e. weak but real | Matches |
+| Off-the-shelf foundation models | Not used | Zero-shot Chronos and TimesFM had negative R² and ~51% direction on daily excess returns (arXiv 2511.18578) | Matches |
+| Pretrained K-line model (Kronos) | Not used | Pretrained on 12B+ candles from 45 exchanges, likely including 2022+ | Using it would leak our test period into training, so the honesty gate would no longer be clean |
+| Pre-set, recorded tests | Section 5 filters | A preregistered evaluation of foundation models on index-futures returns (arXiv 2611.12141) uses the same idea | Matches |
+| Claude skills for stocks | n/a | Prompt-based analysis aids (fundamentals, DCF, chart reading); none publish a tested track record | Not evidence either way |
+
+**The gap.** Momentum and long-term reversal, our two strongest candidates, predict how a stock does
+**relative to other stocks**, and the projects above are scored the same way. Whether a stock is
+up or down over a month is mostly decided by the whole market, which is much harder to predict.
+So the v3 inputs may sharpen "beats the market" odds while barely moving absolute up/down odds away
+from the normal odds. The owner approved adding a "beats the S&P 500" outcome (section 12).
+
+Sources: Jiang, Kelly & Xiu, "(Re-)Imag(in)ing Price Trends", Journal of Finance 78(6), 2023;
+"Kronos: A Foundation Model for the Language of Financial Markets", arXiv:2508.02739 / AAAI 2026 (github.com/shiyu-coder/Kronos); microsoft/qlib examples/benchmarks README;
+"Re(Visiting) Time Series Foundation Models in Finance", arXiv:2511.18578;
+arXiv:2611.12141 (preregistered TSFM evaluation).
+
+## 12. Second outcome: "beats the S&P 500" (approved 2026-12-05)
+
+**Question it answers:** "Will this stock do better than the S&P 500 over the next month?"
+Shown next to the up/down odds, never instead of them.
+
+| Item | Definition |
+|---|---|
+| Label at day t, horizon h | 1 if `log(close[t+h] / close[t]) > log(spy[t+h] / spy[t])`, else 0. Strictly greater, so a tie counts as "did not beat". |
+| Prices | Split- and dividend-adjusted closes for both (yfinance `auto_adjust=True`, Tiingo `adjClose`), so it is total return vs total return. |
+| Horizons | 1 month and 3 months, as for up/down. |
+| Normal odds | The stock's own share of past h-day periods in which it beat SPY, over the last ~10 years, using only outcomes already known at t (same rule as the up/down normal odds). |
+| Model output | A second probability head, anchored on these normal odds and calibrated the same way: `p = sigmoid(prior + a*(z - prior))`, `a` fitted on validation only. |
+| Honesty gate | The same checks as up/down, separately per horizon: Brier and log loss below the normal odds, ECE <= 0.03, block-bootstrap win share >= 0.975. A failed horizon shows the normal odds and the reason. |
+| Who gets it | Stocks and stock ETFs in the served list (section 9). Not bond or commodity ETFs, not SPY, and not funds that track the whole US market (VTI, VOO, IVV), whose result vs SPY is mostly tracking noise. |
+| Filter 3 (section 5) | Every candidate input is screened on both outcomes and kept if it passes for either. Results are recorded per outcome. |
+
+**Wording on the site:** "Chance it beats the S&P 500 over the next month", with a glossary entry
+that explains "the market" and says this is a comparison, not a forecast that the stock will rise.
+A stock can beat the market and still lose money if the market falls.
+
+**What changes in code (after the plan is approved):** label and normal-odds columns in
+`kline_model/features.py` (part of `FEATURE_VERSION` 3), a second head in `kline_model/model.py`,
+gate and report per outcome in `kline_model/train.py`, a second block in the API response
+(`api/main.py`, `kline_model/inference.py`), and a new card section plus glossary entry in `web/`.
+
+## 13. Fixing the normal odds (approved 2026-12-05, part of v3)
+
+**Problem.** In the v2 test period (2022+) the normal odds were too optimistic: at 3 months the
+average was ~70% up against 58% actual (calibration error 0.079; 1 month: 0.053). They are both what
+the site shows when the model fails and the baseline the model must beat, so they must be
+calibrated themselves.
+
+**Likely cause.** Each stock's own 10-year up rate is noisy, and today's surviving large caps had
+unusually good past decades (survivorship). A stock's past up rate only partly carries forward.
+
+**Proposed fix: shrink each stock's rate toward the pooled rate.**
+
+    normal = w * (stock's own rate) + (1 - w) * (pooled rate of all served tickers)
+
+- Both rates use only outcomes known at day t (same rolling ~10-year window as now).
+- One weight `w` in [0, 1] per horizon and outcome (up/down, beats S&P 500), fitted on the
+  **validation** period by log loss. `w = 1` is today's rule, so the fix can only be chosen if it helps there.
+- The same rule produces the "beats the S&P 500" normal odds.
+- The model stays anchored on these normal odds, so a better baseline also makes the model's job harder.
+
+**What the site shows.** The normal odds get their own track record (test-period calibration
+table), shown like the model's, so a beginner can see how reliable even the fallback is.
+
+**Disclosure.** We found this problem by looking at the 2022+ test period. The fix is chosen on
+validation only, but the decision to fix it was informed by the test period, so v3's report must
+say the test period is no longer completely untouched for the normal odds (CLAUDE.md 4.5).
+
+## 14. Order of work after approval
+
+Each step ends with a check-in; nothing later starts on its own.
+
+1. **Code, no data or training:** universe file with served/training-only marks, downloads for the
+   new ETFs and context series, monthly-block features, both outcomes, the normal-odds shrinkage,
+   the screening script, the approved speed changes. Tests with hand-checkable examples for every
+   new feature and label (timing, no look-ahead).
+2. **Download** (needs internet: login node or this Mac). Report start dates, gaps and failed tickers.
+3. **Screening (section 5):** simple logistic fits on training data, scored on validation. These are
+   cheap regressions, not network training, and touch no test data. Results go into section 7, and
+   the owner approves the final input list.
+4. **Small sweep** on 20-40 tickers to pick settings (validation only).
+5. **One full cluster run.** The honesty gate on 2022+ decides what reaches the site.

@@ -11,7 +11,6 @@ from statsmodels.tsa.holtwinters import ExponentialSmoothing
 from statsmodels.tsa.stattools import adfuller, kpss
 
 
-
 def adf_kpss_summary(series: pd.Series) -> dict:
     s = series.dropna()
     out = {"adf_p": np.nan, "kpss_p": np.nan}
@@ -19,12 +18,12 @@ def adf_kpss_summary(series: pd.Series) -> dict:
         return out
     try:
         out["adf_p"] = float(adfuller(s, autolag="AIC")[1])
-    except Exception:
-        pass
+    except Exception as e:
+        warnings.warn(f"ADF test failed: {e}", stacklevel=2)
     try:
         out["kpss_p"] = float(kpss(s, regression="c", nlags="auto")[1])
-    except Exception:
-        pass
+    except Exception as e:
+        warnings.warn(f"KPSS test failed: {e}", stacklevel=2)
     return out
 
 
@@ -43,8 +42,8 @@ def fit_predict_holt_winters(train_close: pd.Series, test_index: pd.DatetimeInde
                 initialization_method="estimated",
             ).fit(optimized=True)
             return pd.Series(hw.forecast(steps=len(test_index)), index=test_index)
-        except Exception:
-            continue
+        except Exception as e:
+            warnings.warn(f"Holt-Winters (seasonal={seasonal}) failed: {e}", stacklevel=2)
     # both specifications failed: report no forecast rather than a flat line labelled Holt-Winters
     return pd.Series(np.nan, index=test_index, dtype=float)
 
@@ -67,7 +66,8 @@ def fit_predict_arima(train_close: pd.Series, test_index: pd.DatetimeIndex) -> p
             max_order=10,
         )
         fc_ret = np.asarray(model.predict(n_periods=len(test_index)), dtype=float)
-    except Exception:
+    except Exception as e:
+        warnings.warn(f"ARIMA failed; no forecast: {e}", stacklevel=2)
         return pd.Series(index=test_index, dtype=float)
     return pd.Series(float(c.iloc[-1]) * np.exp(np.cumsum(fc_ret)), index=test_index)
 

@@ -138,16 +138,13 @@ def classification_5d(
             "f1": float("nan"),
             "auc": float("nan"),
         }
-    try:
-        auc = roc_auc_score(yt, y_pred[mask]) if len(np.unique(yt)) > 1 else float("nan")
-    except Exception:
-        auc = float("nan")
+    auc = roc_auc_score(yt, y_pred[mask]) if len(np.unique(yt)) > 1 else float("nan")
     return {
         "acc": float(accuracy_score(yt, yp)),
         "precision": float(precision_score(yt, yp, zero_division=0)),
         "recall": float(recall_score(yt, yp, zero_division=0)),
         "f1": float(f1_score(yt, yp, zero_division=0)),
-        "auc": float(auc) if np.isfinite(auc) else float("nan"),
+        "auc": float(auc),
     }
 
 

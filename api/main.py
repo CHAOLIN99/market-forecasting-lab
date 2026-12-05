@@ -116,10 +116,10 @@ def _history(ticker: str) -> pd.DataFrame:
     try:
         return provider.history(ticker, HISTORY_YEARS)
     except TickerNotFound:
-        raise HTTPException(status_code=404, detail=f"No price data found for {ticker}.")
+        raise HTTPException(status_code=404, detail=f"No price data found for {ticker}.") from None
     except ProviderError:
         log.exception("price history failed for %s", ticker)
-        raise HTTPException(status_code=502, detail="Price data is unavailable right now. Please try again shortly.")
+        raise HTTPException(status_code=502, detail="Price data is unavailable right now. Please try again shortly.") from None
 
 
 def _benchmark() -> pd.DataFrame | None:
@@ -163,7 +163,7 @@ def _analyze(ticker: str) -> Dict[str, Any]:
         try:
             result = analysis.analyze(df, bench)
         except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc))
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         result["symbol"] = ticker
         result["name"] = provider.display_name(ticker)
         result["model"] = _model_forecast(ticker, df, bench)
@@ -191,7 +191,7 @@ async def search(q: str = Query(..., min_length=1, max_length=40)) -> Dict[str, 
         hits = await run_in_threadpool(provider.search, q.strip(), 8)
     except ProviderError:
         log.exception("search failed for %r", q)
-        raise HTTPException(status_code=502, detail="Search is unavailable right now. Please try again shortly.")
+        raise HTTPException(status_code=502, detail="Search is unavailable right now. Please try again shortly.") from None
     # Prices are labelled in USD, so only US listings (no exchange suffix like VOD.L) are offered.
     return {"results": [h.to_dict() for h in hits if TICKER_RE.match(h.symbol.upper())]}
 

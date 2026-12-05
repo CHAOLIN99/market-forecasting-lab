@@ -41,7 +41,8 @@ Environment: `PRICE_PROVIDER`, `TIINGO_API_KEY`, `KLINE_MODEL_DIR`, `RATE_LIMIT_
 
 ### Known gaps (as of 2026-12-05)
 
-- No full K-line training run yet; `saved_models/kline/` does not exist, so the site reports the model as not deployed.
+- The first full K-line run (`saved_models/kline/`, 2026-12-05, 181 tickers) failed the up/down gate on every horizon; validation picked epoch 0, so the site shows the normal odds. Range and volatility passed. On 2022+ the normal odds were themselves miscalibrated for 1m/3m (ECE 0.053/0.079).
+- The v3 data plan (`docs/kline_data_plan.md`) is a draft awaiting approval. Do not download data or train for it until the owner approves.
 - Public launch needs a Tiingo key; yfinance is dev-only.
 - The training universe is today's surviving large caps (survivorship bias); the gate result applies only to that universe.
 - Research pipeline: the stacking/voting fix and the baseline alignment fix (both 2026-12-05) change results, so `saved_models/stacking_*`, `results/` and `report.md` predate them. Rerun `sbatch scripts/sbatch_train.sh` before quoting ensemble or baseline results.
@@ -129,7 +130,7 @@ A model can execute successfully and still be invalid because of look-ahead bias
 
 ### 4.2 Targets and units
 
-The documented regression target is next-day log return:
+Candle Compass targets are binary up/down outcomes per horizon (`kline_model/features.py`). The research pipeline's documented regression target is next-day log return:
 
 `y_reg = log(close[t+1] / close[t])`
 
@@ -143,7 +144,7 @@ For target changes, verify date alignment with a tiny manually calculated series
 
 ### 4.3 Feature engineering
 
-- Treat `data_pipeline.py` as the canonical source of training features.
+- Treat `data_pipeline.py` (research pipeline) and `kline_model/features.py` (Candle Compass) as the only sources of their training features; inference reuses them, never a copy.
 - Preserve exact feature names, order, units, and construction expected by saved scalers/models.
 - Keep raw prices, volume, macro levels, and chart-only columns out of model inputs unless explicitly approved.
 - Preserve scale-free feature semantics where intended.
@@ -349,6 +350,28 @@ Prohibited behavior:
 - Fabricating chart data, confidence intervals, prediction histories, or model metadata.
 - Treating successful import, HTTP 200, or chart render as proof of forecast correctness.
 - Claiming a model is accurate, profitable, or production-ready without a defined and independently verified basis.
+
+### Writing style for code, comments and docs
+
+- Comments explain *why* (a timing assumption, a leakage guard, a non-obvious constraint), never *what* the next line does. Delete a comment that restates the code.
+- No changelog or narration in code: no "new", "now", "fixed", "updated", "added for X", "Step 1", or references to a conversation or ticket. History belongs in commit messages.
+- No commented-out code, debug prints, `console.log`, unused imports, unused variables or parameters, or exports nothing uses. Delete them; git keeps the history.
+- No decorative banners or repeated section headers in new code; keep the existing ones only where a long file already uses them.
+- An empty or broad `except` must say what failed (`log.exception`, `warnings.warn`, or a recorded status). Silent `pass`/`continue` is not allowed. Catch the narrowest exception that the call can actually raise when it is known.
+- Do not add `# noqa`, `eslint-disable`, `type: ignore` or `@ts-ignore` to hide a finding; fix it, or explain in the same line why the rule does not apply.
+- Docs state only what the code or an artifact shows today. When a command, default, result or file layout changes, update `README.md` and the "Known gaps" list above in the same change. Quote numbers from `report.md`/`meta.json`, not from memory.
+- Write the shortest clear version: no filler adjectives ("robust", "seamless", "comprehensive"), no marketing tone, no summary paragraph repeating the list above it.
+- Tests assert behavior that matters and would fail if it broke. A test that only checks "it runs" needs a comment saying why that is enough.
+
+### Slop check before finishing
+
+Run these on the files you touched and fix what they report:
+
+```bash
+uvx ruff check --select F,B,SIM --ignore B905,SIM105 --exclude web,.venv .       # unused code, risky patterns
+cd web && npx eslint . && npx tsc -b                                               # frontend
+git diff                                                                           # read every line you are adding
+```
 
 A small, transparent implementation with independent checks is better than sophisticated code whose correctness cannot be established.
 

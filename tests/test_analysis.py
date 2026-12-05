@@ -89,7 +89,7 @@ def test_bullish_engulfing_detected():
 def test_analyze_is_json_safe_and_complete():
     df = synthetic(1500)
     out = analysis.analyze(df, synthetic(1500, seed=2), with_track_record=True)
-    text = json.dumps(out, allow_nan=False)  # raises on NaN or infinity
+    json.dumps(out, allow_nan=False)  # raises on NaN or infinity
     assert set(out["normal_odds"]) == set(analysis.HORIZONS)
     assert out["risk"]["benchmark"] is not None
     assert len(out["today_path"]) == analysis.WINDOW

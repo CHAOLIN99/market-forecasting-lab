@@ -92,7 +92,7 @@ class Forecaster:
             lo, mid, hi = (float(v) for v in quant[0, j])
             lo, hi = mid - k * (mid - lo), mid + k * (hi - mid)
             scale = sigma_d * math.sqrt(h)
-            to_ret = lambda z: math.expm1(z * scale)  # noqa: E731
+            p10, p50, p90 = (round(math.expm1(z * scale), 4) for z in (lo, mid, hi))
             gate = res.get("gate", {})
             tested = bool(res.get("available", False))
             passed = tested and bool(gate.get("passed", False))
@@ -105,7 +105,7 @@ class Forecaster:
                 "tested": tested,
                 "passed": passed,
                 "checks": gate.get("checks", {}),
-                "range": {"p10": round(to_ret(lo), 4), "p50": round(to_ret(mid), 4), "p90": round(to_ret(hi), 4)},
+                "range": {"p10": p10, "p50": p50, "p90": p90},
                 "range_passed": tested and bool(res.get("range_gate_passed", False)),
                 "test": _test_summary(res),
             }

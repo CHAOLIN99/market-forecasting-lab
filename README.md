@@ -11,12 +11,12 @@ An interactive website (React + FastAPI). Pick any stock or fund and it shows:
 - **Pattern check:** how often each candlestick pattern was actually followed by a rise on that stock.
 - **My list together:** correlation and diversification across the user's watchlist, which is saved in the browser.
 
-The original research pipeline (per-ticker next-day forecasting, below from section 1 on) is unchanged. The deep-learning up/down model is described in [Up/down model](#updown-model-deep-learning).
+The original research pipeline (per-ticker next-day forecasting) is described from section 1 on. The deep-learning up/down model is described in [Up/down model](#updown-model-deep-learning).
 
 ### Run it (development)
 
 ```bash
-uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -r api/requirements.txt
+uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -r requirements.txt -r api/requirements.txt
 .venv/bin/uvicorn api.main:app --reload --port 8000     # API on :8000
 cd web && npm install && npm run dev                     # site on http://localhost:5173 (proxies /api)
 ```
@@ -99,7 +99,8 @@ Read `saved_models/kline/report.md` before trusting anything. It lists, per hori
 
 - The universe is today's survivors, which biases the model toward "up". With Tiingo you can add delisted tickers.
 - Nearby test samples overlap (3-month outcomes and stocks on the same day move together), which is why the gate resamples whole months.
-- A small local run (40 tickers, 3 epochs) did not pass the gate on any horizon. The volatility forecast did beat the naive guess.
+- The first full run (2026-12-05, 181 tickers) failed the gate on all three horizons. Validation picked epoch 0, so the served up/down odds equal the normal odds (test AUC 0.49–0.50). The likely range (79–81% test coverage) and the volatility forecast passed.
+- The normal odds themselves were not well calibrated on the 2022+ test period for 1 month and 3 months (ECE 0.053 and 0.079): the stocks rose less often than their earlier history suggested.
 
 ---
 
@@ -250,6 +251,8 @@ Prices are cached for 15 minutes and macro data for 6 hours, so the first reques
 | `results/charts_data.json` | **Dashboard payload** — the only file the frontend reads |
 | `report.md` | Markdown report summarizing metrics and choices |
 
+The committed `results/`, `report.md` and `saved_models/stacking_*` predate the 2026-12-05 fixes to ensemble fitting and baseline alignment. Rerun `sbatch scripts/sbatch_train.sh` before quoting ensemble or baseline numbers.
+
 ---
 
 ## 5. Models
@@ -300,7 +303,7 @@ Prices are cached for 15 minutes and macro data for 6 hours, so the first reques
 | Dashboard shows `Dashboard data not found … HTTP 404` | Run `python run_experiment.py` to generate `results/charts_data.json`, then reload. |
 | Browser caches an old version | The server sets `Cache-Control: no-store`, but a hard reload (`⌘⇧R`) forces it. |
 | Port 8080 already in use | `python server.py --port 9000` (or set `PORT=9000`). |
-| `XGBoost segfaulted` on Python 3.14 | Expected — `models/classical.py` transparently substitutes `HistGradientBoostingRegressor` and keeps the label `XGBoost`. |
+| `XGBoost segfaulted` on Python 3.14 | On Python 3.14+ `models/classical.py` runs `HistGradientBoostingRegressor` under the `XGBoost` name. The class that actually ran is recorded under `estimators` in `results/meta_<TICKER>.json`; use Python 3.12 for real XGBoost. |
 | Job fails with a network error on a compute node | Run `python fetch_data.py` on the login node so `data/` holds every price and FRED cache. |
 | `/api/predict/...` returns `Feature mismatch: built N, scaler expects M` | `saved_models/` predates a feature change. Retrain (`sbatch scripts/sbatch_train.sh`) and pull the new models. |
 | A file under `data/` or `saved_models/` returns 404 in the browser | Intentional — the server only serves `dashboard.html`, `css/`, `js/`, and `results/`. |
@@ -337,9 +340,13 @@ Prices are cached for 15 minutes and macro data for 6 hours, so the first reques
 │   ├── components.js      # DOM components (diff-updating)
 │   ├── charts.js          # Chart.js wrappers (upsert-in-place)
 │   └── app.js             # state, routing, render dispatch
-├── data/                  # cached prices + FRED parquet
-├── saved_models/          # scalers, Tier-3 and stacking models
-└── results/               # metrics + dashboard payload + static PNG charts
+├── data/                  # cached prices + FRED parquet (data/universe/ for the K-line model, not committed)
+├── saved_models/          # scalers, Tier-3 and stacking models; kline/ holds the Candle Compass model
+├── results/               # metrics + dashboard payload + static PNG charts
+├── api/                   # Candle Compass FastAPI app (providers, chart analysis, routes)
+├── kline_model/           # K-line up/down model: features, splits, model, honesty gate, training, ONNX inference
+├── web/                   # Candle Compass React + Vite frontend
+└── tests/                 # pytest suite for api/, kline_model/ and the research baselines/ensembles
 ```
 
 ---
@@ -355,4 +362,4 @@ The dashboard is intentionally a no-build vanilla JS app. Smoothness comes from:
 - **Event-driven zoom reset** — no polling; the Chart.js zoom plugin's `onZoomComplete` / `onPanComplete` drive the Reset button's visibility.
 - **CSS var cache** — invalidated on theme flip; chart colors are then re-derived without recreating charts.
 
-No PostgreSQL, no Node, no React: results are static JSON, there's nothing to persist, and the component tree is small enough that a framework would add cost without paying it back.
+The research dashboard has no database, no Node and no framework: results are static JSON, there's nothing to persist, and the component tree is small enough that a framework would add cost without paying it back. (The separate Candle Compass site in `web/` uses React by choice.)

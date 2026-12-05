@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pandas as pd
 from hmmlearn.hmm import GaussianHMM
@@ -38,7 +40,8 @@ def fit_predict_hmm_price(train_ohlcv: pd.DataFrame, test_ohlcv: pd.DataFrame) -
         return pd.Series(index=test_ohlcv.index, dtype=float)
     try:
         sc, hmm, states = _fit_hmm(X.values)
-    except Exception:
+    except Exception as e:
+        warnings.warn(f"HMM fit failed; no forecast: {e}", stacklevel=2)
         return pd.Series(index=test_ohlcv.index, dtype=float)
 
     lr = X["lr"].values
@@ -71,7 +74,8 @@ def label_regimes(ohlcv: pd.DataFrame, dates: pd.DatetimeIndex) -> tuple[list[st
         return REGIME_NAMES, [None] * len(dates)
     try:
         sc, hmm, states = _fit_hmm(train_X.values)
-    except Exception:
+    except Exception as e:
+        warnings.warn(f"HMM fit failed; no regime labels: {e}", stacklevel=2)
         return REGIME_NAMES, [None] * len(dates)
 
     lr = train_X["lr"].values

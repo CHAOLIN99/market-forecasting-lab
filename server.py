@@ -30,7 +30,6 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
 
     def list_directory(self, path):
         self.send_error(404)
-        return None
 
     def do_GET(self) -> None:
         host = self.headers.get("Host") or ""
