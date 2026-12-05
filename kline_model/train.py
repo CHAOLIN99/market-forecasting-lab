@@ -226,6 +226,7 @@ def _gate_outcome(name: str, j: int, key: str, pv: Dict, pt: Dict, pool: D.Pool,
         "bootstrap_vs_normal": boot,
         "gate": E.gate(m_sum, n_sum, boot),
         "reliability": E.reliability(p_model, y),
+        "normal_reliability": E.reliability(p_normal, y),
         "prob_spread": {"p05": float(np.quantile(p_model, 0.05)), "p95": float(np.quantile(p_model, 0.95))},
     }
 
@@ -335,16 +336,16 @@ def export_onnx(model: KLineNet, path: Path) -> None:
 
 def _gate_table(title: str, results: Dict[str, Dict]) -> list:
     lines = [f"## {title}", "",
-             "| Horizon | Test windows | Brier model | Brier normal odds | Brier logistic | Log loss model | Log loss normal | ECE | AUC | Win share (months) | Gate |",
-             "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+             "| Horizon | Test windows | Brier model | Brier normal odds | Brier logistic | Log loss model | Log loss normal | ECE | ECE normal | AUC | Win share (months) | Gate |",
+             "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for key, r in results.items():
         if not r.get("available"):
-            lines.append(f"| {key} | {r.get('n', 0)} | n/a | | | | | | | | {r.get('reason', 'not enough data')} |")
+            lines.append(f"| {key} | {r.get('n', 0)} | n/a | | | | | | | | | {r.get('reason', 'not enough data')} |")
             continue
         m, n, lg, b = r["model"], r["normal_odds"], r["logistic_baseline"], r["bootstrap_vs_normal"]
         lines.append(
             f"| {key} | {m['n']:,} | {m['brier']:.5f} | {n['brier']:.5f} | {lg['brier']:.5f} | {m['log_loss']:.5f} | "
-            f"{n['log_loss']:.5f} | {m['ece']:.4f} | {m['auc']:.3f} | {b['win_share']:.2f} | "
+            f"{n['log_loss']:.5f} | {m['ece']:.4f} | {n['ece']:.4f} | {m['auc']:.3f} | {b['win_share']:.2f} | "
             f"{'PASS' if r['gate']['passed'] else 'fail'} |"
         )
     return lines + [""]
@@ -355,10 +356,12 @@ def _reliability(title: str, what: str, results: Dict[str, Dict]) -> list:
     for key, r in results.items():
         if not r.get("available"):
             continue
-        lines += [f"### {key} {title}: when the model said X%, how often did the stock {what}?", "",
-                  "| Predicted | Cases | Avg predicted | Actual |", "| --- | --- | --- | --- |"]
-        for b in r["reliability"]:
-            lines.append(f"| {b['from']:.0%}-{b['to']:.0%} | {b['count']:,} | {b['avg_pred']:.1%} | {b['actual_up']:.1%} |")
+        for who, field in (("the model", "reliability"), ("the normal odds", "normal_reliability")):
+            lines += [f"### {key} {title}: when {who} said X%, how often did the stock {what}?", "",
+                      "| Predicted | Cases | Avg predicted | Actual |", "| --- | --- | --- | --- |"]
+            for b in r[field]:
+                lines.append(f"| {b['from']:.0%}-{b['to']:.0%} | {b['count']:,} | {b['avg_pred']:.1%} | {b['actual_up']:.1%} |")
+            lines.append("")
         if "range_coverage_p10_p90" in r:
             lines += ["", f"Likely-range (10th-90th percentile) coverage on test: {r['range_coverage_p10_p90']:.1%} (target 80%)."]
         lines.append("")
@@ -376,6 +379,13 @@ def write_report(meta: Dict, path: Path) -> None:
     ]
     lines += _gate_table("Up vs down", ev["horizons"])
     lines += _gate_table("Beats the S&P 500 (not shown on the site, plan decision 9)", ev["beat"])
+    no = meta["normal_odds"]
+    weights = ", ".join(f"{k} {v:.2f}" for k, v in no["weights"].items())
+    latest = ", ".join(f"{k} {v:.1%}" for k, v in no["latest"].items())
+    lines += ["Normal odds = w x the stock's own 10-year rate + (1 - w) x the pooled rate of the served "
+              f"tickers, w fitted on validation: {weights}. Pooled rates as of {no['as_of']}: {latest}.",
+              "The decision to blend was made after seeing the v2 test period (2022+), so for the normal odds that "
+              "period is not completely untouched (docs/kline_data_plan.md section 13).", ""]
     lines += ["Gate: lower Brier and log loss than the normal odds, ECE <= "
               f"{E.MAX_ECE}, and better in >= {B.MIN_BOOT_WIN:.1%} of block-bootstrap resamples (blocks of "
               f"{B.BLOCK_MONTHS} months per horizon).", ""]
@@ -419,7 +429,10 @@ def main(argv: Optional[list] = None) -> int:
     if args.limit:
         tickers = tickers[: args.limit]
     served = set(read_served(args.universe))
-    pool = D.load_cached_pool(tickers, args.train_end, args.val_end, set(read_no_beat(args.universe)))
+    pool = D.load_cached_pool(tickers, args.train_end, args.val_end, set(read_no_beat(args.universe)), served)
+    weights = D.fit_shrink_weights(pool, served_rows(pool, pool.splits["val"], served))
+    D.apply_shrink(pool, weights)
+    print(f"[train] normal-odds weights (1 = own rate only): {dict(zip(F.SCALARS[1:], weights.round(2)))}")
     dev = device()
     model = train(args, pool, dev)
     ev = evaluate_all(model, pool, dev, args, served)
@@ -452,6 +465,7 @@ def main(argv: Optional[list] = None) -> int:
             "test_last_date": str(pool.dates[te].max()) if len(te) else None,
             "windows": {k: int(len(v)) for k, v in pool.splits.items()},
         },
+        "normal_odds": normal_odds_meta(pool, weights),
         "evaluation": ev,
         "config": {k: (str(v) if isinstance(v, Path) else v) for k, v in vars(args).items()},
     }
@@ -460,6 +474,21 @@ def main(argv: Optional[list] = None) -> int:
     _replace_dir(stage, args.out)
     print((args.out / "report.md").read_text())
     return 0
+
+
+def normal_odds_meta(pool: D.Pool, weights: np.ndarray) -> Dict:
+    """Blend weights and the pooled rates serving needs (plan decision 10): the latest values and a monthly history."""
+    series = pool.pooled_series.dropna()
+    if series.empty:
+        raise ValueError("no date has a pooled rate for every normal-odds column")
+    monthly = series.groupby(series.index.to_period("M")).tail(1)
+    return {
+        "weights": {k: float(w) for k, w in zip(F.SCALARS[1:], weights)},
+        "as_of": str(series.index[-1].date()),
+        "latest": {k: float(v) for k, v in series.iloc[-1].items()},
+        "monthly": {"dates": [str(d.date()) for d in monthly.index],
+                    **{k: [round(float(v), 5) for v in monthly[k]] for k in F.SCALARS[1:]}},
+    }
 
 
 def _replace_dir(stage: Path, out: Path) -> None:

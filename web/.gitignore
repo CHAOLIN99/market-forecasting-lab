@@ -24,3 +24,5 @@ dist-ssr
 *.sw?
 playwright-report/
 test-results/
+test-results*/
+playwright-report*/

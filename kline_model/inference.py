@@ -55,6 +55,11 @@ class Forecaster:
             cal = ev["calibration"][key]
             if not all(math.isfinite(float(cal[k])) for k in ("adjustment_scale", "range_scale")):
                 raise RuntimeError(f"meta.json has no valid calibration for {key}; retrain it")
+        no = self.meta["normal_odds"]
+        self.shrink_w = np.array([float(no["weights"][k]) for k in F.SCALARS[1:]])
+        self.pooled = np.array([float(no["latest"][k]) for k in F.SCALARS[1:]])
+        if not (np.isfinite(self.shrink_w).all() and np.isfinite(self.pooled).all()):
+            raise RuntimeError("meta.json has no valid normal-odds blend; retrain it")
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = 1
         self.session = ort.InferenceSession(str(model_dir / "model.onnx"), opts, providers=["CPUExecutionProvider"])
@@ -88,7 +93,10 @@ class Forecaster:
             return {"status": "unavailable",
                     "message": "Some of the model's inputs are missing for this stock's latest day "
                                "(for example an S&P 500 price), so no model odds are shown."}
-        x, m, s = F.window(f, t)
+        x, m, own = F.window(f, t)
+        # the same blend training applied: own 10-year rate with the pooled rate stored at training
+        s = own.copy()
+        s[1:] = (F.shrink(own[1:].astype(float) + 0.5, self.pooled, self.shrink_w) - 0.5).astype(np.float32)
         with self.lock:
             up_logit, _beat_logit, quant, logvol = self.session.run(None, {"x": x[None], "m": m[None], "s": s[None]})
         ev = self.meta["evaluation"]
@@ -137,6 +145,7 @@ class Forecaster:
                 "train_end": self.meta["data"]["train_end"],
                 "val_end": self.meta["data"]["val_end"],
                 "test_last_date": self.meta["data"]["test_last_date"],
+                "normal_odds_pooled_as_of": self.meta["normal_odds"]["as_of"],
             },
         }
 
@@ -150,10 +159,12 @@ def _test_summary(res: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         "brier_model": round(m["brier"], 5),
         "brier_normal": round(n["brier"], 5),
         "ece": round(m["ece"], 4),
+        "normal_ece": round(n["ece"], 4),
         "accuracy": round(m["accuracy"], 4),
         "normal_accuracy": round(n["accuracy"], 4),
         "win_share": round(b["win_share"], 3),
         "reliability": res["reliability"],
+        "normal_reliability": res["normal_reliability"],
         "range_coverage": round(res["range_coverage_p10_p90"], 4),
     }
 

@@ -17,7 +17,7 @@ function SplitBar({ up }: { up: number }) {
   )
 }
 
-function Reliability({ bins }: { bins: ReliabilityBin[] }) {
+function Reliability({ bins, who }: { bins: ReliabilityBin[]; who: string }) {
   return (
     <div className="rel">
       {bins.map((b) => (
@@ -36,7 +36,7 @@ function Reliability({ bins }: { bins: ReliabilityBin[] }) {
       ))}
       <div className="odds-legend">
         <span><i className="dot up-bg" /> share that actually went up</span>
-        <span><i className="tick" /> what the model said on average</span>
+        <span><i className="tick" /> what {who} said on average</span>
       </div>
     </div>
   )
@@ -113,8 +113,9 @@ export function ModelCard({ data }: { data: Analysis }) {
           <strong>The model didn't earn its place for {label}</strong>
           <span>
             {h.tested ? 'On' : 'For'} test data it had never seen ({t ? `${t.windows.toLocaleString()} cases, ` : ''}through {longDate(m.trained.test_last_date)}),{' '}
-            {reasons.join(' and ') || 'it did not pass every check'}. So we show this stock's normal odds instead: it was higher after{' '}
-            {label} in {pct(h.normal_odds)} of periods over the last 10 years.
+            {reasons.join(' and ') || 'it did not pass every check'}. So we show this stock's normal odds instead:{' '}
+            {pct(h.normal_odds)}, from how often it was higher after {label} over the last 10 years, blended with the average of the
+            stocks the model covers (as of {longDate(m.trained.normal_odds_pooled_as_of)}).
           </span>
         </div>
       )}
@@ -149,7 +150,7 @@ export function ModelCard({ data }: { data: Analysis }) {
               ? `When it said a given percentage for ${label}, this is how often the stock actually went up:`
               : `It failed that test for ${label}, so its percentages are not shown above. For the record, this is how its rejected percentages compared with what happened:`}
           </p>
-          <Reliability bins={t.reliability} />
+          <Reliability bins={t.reliability} who="the model" />
           <dl className="stats">
             <div>
               <dt>Right direction: model</dt>
@@ -172,6 +173,11 @@ export function ModelCard({ data }: { data: Analysis }) {
               </dd>
             </div>
           </dl>
+          <p className="muted">
+            The normal odds have a track record too. On the same test data, when they said a given percentage for {label}, this is how
+            often the stock went up (<Term k="calibration">calibration error</Term> {pct(t.normal_ece, 1)}):
+          </p>
+          <Reliability bins={t.normal_reliability} who="the normal odds" />
         </details>
       )}
       <p className="muted small">

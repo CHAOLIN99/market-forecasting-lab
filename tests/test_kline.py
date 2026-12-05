@@ -195,7 +195,8 @@ def test_export_and_serve_roundtrip(tmp_path, monkeypatch):
     hz = {"available": True, "gate": {"passed": True, "checks": {}}, "range_gate_passed": True,
           "reliability": [], "range_coverage_p10_p90": 0.8,
           "model": {"n": 10, "brier": 0.2, "ece": 0.01, "accuracy": 0.6},
-          "normal_odds": {"brier": 0.21, "accuracy": 0.55}, "bootstrap_vs_normal": {"win_share": 0.95}}
+          "normal_odds": {"brier": 0.21, "ece": 0.04, "accuracy": 0.55}, "normal_reliability": [],
+          "bootstrap_vs_normal": {"win_share": 0.95}}
     failed = {**hz, "gate": {"passed": False, "checks": {}}}
     untested = {"available": False, "reason": "too few test outcomes", "n": 3}
     meta = {
@@ -204,6 +205,9 @@ def test_export_and_serve_roundtrip(tmp_path, monkeypatch):
         # BBB is trained on but training-only, so it is not served
         "data": {"n_tickers": 2, "tickers": ["AAA", "BBB"], "served": ["AAA"],
                  "train_end": "x", "val_end": "y", "test_last_date": "z"},
+        # w = 0 for every rate: served normal odds must equal the stored pooled rate exactly
+        "normal_odds": {"weights": {k: 0.0 for k in F.SCALARS[1:]}, "as_of": "2026-11-30",
+                        "latest": {k: 0.6 for k in F.SCALARS[1:]}},
         "evaluation": {
             # 1m passed, 3m was never tested
             "horizons": {"1m": hz, "3m": untested},
@@ -221,6 +225,8 @@ def test_export_and_serve_roundtrip(tmp_path, monkeypatch):
     assert out["status"] == "ok"
     hs = out["horizons"]
     assert set(hs) == {"1m", "3m"}
+    assert all(h["normal_odds"] == pytest.approx(0.6) for h in hs.values())
+    assert out["trained"]["normal_odds_pooled_as_of"] == "2026-11-30"
     assert hs["1m"]["passed"] and hs["1m"]["prob_up"] + hs["1m"]["prob_down"] == pytest.approx(1.0)
     # untrained adjustment -> exactly the normal odds
     assert hs["1m"]["prob_up"] == pytest.approx(hs["1m"]["normal_odds"], abs=1e-4)
@@ -304,3 +310,54 @@ def test_gates_use_served_tickers_and_skip_no_beat_labels():
         assert ev["beat"][key]["model"]["n"] == int(np.isfinite(pool.beat[aaa_te, j]).sum())
         # an untrained network is exactly the normal odds, so it never "wins" a resample
         assert ev["beat"][key]["bootstrap_vs_normal"]["win_share"] == 0.0
+
+
+def test_pooled_rate_sums_served_counts_by_date():
+    n = 2500
+    frames = {"AAA": synthetic(n, 1), "BBB": synthetic(n, 2), "CCC": synthetic(n, 3)}
+    m, vix = market_and_vix(n)
+    pool = D.build_pool(frames, m, vix, str(m.index[1700].date()), str(m.index[2100].date()),
+                        no_beat={"BBB"}, served={"AAA", "BBB"})
+    fa, fb = (F.build_features(frames[t], m, vix) for t in ("AAA", "BBB"))
+    t = 2000
+    date = m.index[t]
+    up = 0  # 1m up rate: both served tickers count; CCC is not served
+    want_up = (fa.base_hits[t, up] + fb.base_hits[t, up]) / (fa.base_counts[t, up] + fb.base_counts[t, up])
+    beat = len(F.HORIZONS)  # 1m beat rate: BBB is no-beat, so only AAA counts
+    want_beat = fa.base_hits[t, beat] / fa.base_counts[t, beat]
+    assert pool.pooled_series.loc[date].iloc[up] == pytest.approx(want_up)
+    assert pool.pooled_series.loc[date].iloc[beat] == pytest.approx(want_beat)
+    # every row on that date, served or not, reads the same pooled rate
+    rows = np.flatnonzero(pool.dates == np.datetime64(date.date()))
+    assert len(rows) == 3 and np.allclose(pool.pooled[rows, up], want_up)
+
+
+def test_shrink_weight_follows_the_better_rate():
+    from types import SimpleNamespace
+
+    rng = np.random.default_rng(0)
+    n, k = 40000, len(F.SCALARS) - 1
+    truth = rng.uniform(0.3, 0.7, n)
+    y = (rng.random(n) < truth).astype(np.float32)
+    labels = np.repeat(y[:, None], len(F.HORIZONS), axis=1)
+    noise = np.clip(truth + rng.normal(0, 0.25, n), 0.02, 0.98)
+    rows = np.arange(n)
+    # own rate is the truth, pooled rate is a constant: keep the own rate (w = 1)
+    pool = SimpleNamespace(own=np.repeat(truth[:, None], k, 1), pooled=np.full((n, k), 0.5), up=labels, beat=labels)
+    assert (D.fit_shrink_weights(pool, rows) >= 0.95).all()
+    # own rate is pure noise around a pooled rate that is the truth: use the pooled rate (w near 0)
+    pool = SimpleNamespace(own=np.repeat(noise[:, None], k, 1), pooled=np.repeat(truth[:, None], k, 1), up=labels, beat=labels)
+    assert (D.fit_shrink_weights(pool, rows) <= 0.1).all()
+
+
+def test_apply_shrink_writes_the_blend_into_the_model_scalars():
+    n = 2500
+    frames = {"AAA": synthetic(n, 1), "BBB": synthetic(n, 2)}
+    m, vix = market_and_vix(n)
+    pool = D.build_pool(frames, m, vix, str(m.index[1700].date()), str(m.index[2100].date()))
+    w = np.linspace(0.0, 1.0, len(F.SCALARS) - 1)
+    log_sigma = pool.scalars[:, 0].copy()
+    D.apply_shrink(pool, w)
+    r = pool.splits["test"][0]
+    np.testing.assert_allclose(pool.scalars[r, 1:] + 0.5, w * pool.own[r] + (1 - w) * pool.pooled[r], atol=1e-6)
+    np.testing.assert_array_equal(pool.scalars[:, 0], log_sigma)
