@@ -8,6 +8,10 @@ export function RiskCard({ data }: { data: Analysis }) {
   const r = data.risk
   const b = r.benchmark
   const idx = LEVELS.indexOf(r.level)
+  const ratio =
+    b && r.annual_volatility !== null && b.annual_volatility !== null && b.annual_volatility > 0
+      ? r.annual_volatility / b.annual_volatility
+      : null
   const periods = (['1y', '3y', '5y'] as const).filter((p) => r.growth_of_1000[p] !== undefined)
   const maxVal = Math.max(...periods.flatMap((p) => [r.growth_of_1000[p] ?? 0, b?.growth_of_1000[p] ?? 0]), 1000)
 
@@ -21,6 +25,11 @@ export function RiskCard({ data }: { data: Analysis }) {
           </div>
         ))}
       </div>
+      {ratio !== null && b && (
+        <p className="small muted">
+          {r.level} on a fixed scale for all stocks. It swings about <strong>{ratio.toFixed(1)}×</strong> as much as the {b.name}.
+        </p>
+      )}
       <dl className="stats">
         <div>
           <dt><Term k="volatility">Yearly swings</Term></dt>

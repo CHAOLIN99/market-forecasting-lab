@@ -52,6 +52,10 @@ export interface TrackHorizon {
   skill?: number | null
   hit_rate?: number
   normal_hit_rate?: number
+  /** share of month-block bootstrap resamples where these odds beat the normal odds */
+  win_share?: number
+  /** lower Brier score than the normal odds and win_share >= 97.5% */
+  passed?: boolean
   from?: string
 }
 

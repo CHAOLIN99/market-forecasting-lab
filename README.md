@@ -21,9 +21,9 @@ An interactive website (React + FastAPI). Pick any stock or fund and it shows:
 - **Up % / Down % forecast** from a deep-learning model trained on many stocks. It is shown only for horizons where the model beat the stock's normal odds on untouched test data; otherwise the site shows the normal odds and explains why.
 - **Candlestick (K-line) chart** with moving averages, Bollinger bands, RSI, volume, and marked candlestick patterns.
 - **Up-or-down odds** for 1 week, 1 month and 3 months, from the 50 past moments whose last 40 days looked most like today. These are always shown next to the stock's **normal odds** (how often it rose over that period across its whole history) and a **likely range**.
-- **Track record:** a walk-forward check over the last 3 years, using only data available at each date. It tells the user whether the odds beat the normal odds. Usually they don't, and the site says so.
+- **Track record:** a walk-forward check over the last 3 years, using only data available at each date. The similar-chart odds count as evidence only if they had a lower Brier score than the normal odds *and* won in at least 97.5% of month-block bootstrap resamples (the model gate's stability check, `kline_model/bootstrap.py`). Otherwise the normal odds are the headline figure and the similar-chart odds are shown smaller as "not reliable here". On 2026-12-05 none of MSFT, AAPL, SPY, NVDA, KO or BRK-A passed on any horizon.
 - **Plain-English readings** of trend, momentum, volatility and volume, with hover definitions for every term.
-- **Risk:** volatility, worst fall from a peak, beta, and "$1,000 invested" compared with the S&P 500.
+- **Risk:** a level on a fixed volatility scale (under 20% Lower, under 35% Medium, under 55% High), how many times the S&P 500's swings that is, worst fall from a peak, beta, and "$1,000 invested" compared with the S&P 500.
 - **Pattern check:** how often each candlestick pattern was actually followed by a rise on that stock.
 - **My list together:** correlation and diversification across the user's watchlist, which is saved in the browser.
 - **Light and dark mode** in one palette: sage `#5D866C`, sand `#C2A68C`, linen `#E6D8C3` and ivory `#F5F5F0`.

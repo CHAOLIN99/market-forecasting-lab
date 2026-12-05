@@ -76,7 +76,7 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
   track_record: {
     term: 'Track record',
     short: 'A check of these odds on past dates, using only data available at the time.',
-    long: 'For every week of the last three years we computed the odds as if it were that day, then checked what happened. If the odds weren\'t more accurate than the normal odds, we say so.',
+    long: 'For every week of the last three years we computed the odds as if it were that day, then checked what happened. The similar-chart odds become the main figure only if they were more accurate than the normal odds and that edge held up month after month; otherwise the normal odds are shown first.',
   },
   brier: {
     term: 'Accuracy score (Brier)',

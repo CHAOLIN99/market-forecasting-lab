@@ -99,8 +99,10 @@ export function LearnPage() {
         </p>
         <p>
           To check whether that is worth anything, we repeat the whole process for every week of the last three years using only the data
-          available at the time, and compare its accuracy with simply using the normal odds. For most stocks the chart shape alone adds
-          little or nothing, and the site says so.
+          available at the time, and compare its accuracy with simply using the normal odds. The odds also have to stay ahead when whole
+          months are reshuffled, the same stability check the model forecast must pass, so a lucky stretch doesn't count. Only then are
+          they the main figure; otherwise the normal odds are. For most stocks the chart shape alone adds little or nothing, and the site
+          says so.
         </p>
         <h3>The model forecast</h3>
         <p>
