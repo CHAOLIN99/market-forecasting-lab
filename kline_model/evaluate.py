@@ -26,6 +26,7 @@ MIN_BOOT_WIN = 0.975  # with ~5 years of test months, block bootstraps run optim
                       # the false-pass rate for a no-skill model near 7% in simulation
 BLOCK_MONTHS = {"1w": 1, "1m": 3, "3m": 6}  # >= the outcome horizon, so blocks are ~independent
 N_BOOT = 500
+SAME_PROB = 1e-6  # closer than this is the same prediction (float32 rounding is ~1e-7)
 DISPLAY_BINS = [0.0, 0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 1.0001]
 EPS = 1e-6
 
@@ -150,8 +151,14 @@ def block_bootstrap(d: np.ndarray, dates: np.ndarray, block_months: int = 1, see
 
 def month_block_bootstrap(p_model: np.ndarray, p_base: np.ndarray, y: np.ndarray, dates: np.ndarray,
                           block_months: int = 1, seed: int = 0) -> Dict[str, float]:
-    """Block bootstrap of the Brier improvement of p_model over p_base."""
-    out = block_bootstrap((p_base - y) ** 2 - (p_model - y) ** 2, dates, block_months, seed)
+    """
+    Block bootstrap of the Brier improvement of p_model over p_base. Rows where the two predictions
+    agree to float precision count as a tie (exactly 0), so a model that just repeats the normal odds
+    can't "win" resamples on rounding noise.
+    """
+    d = (p_base - y) ** 2 - (p_model - y) ** 2
+    d[np.abs(p_model - p_base) <= SAME_PROB] = 0.0
+    out = block_bootstrap(d, dates, block_months, seed)
     out["brier_improvement"] = out.pop("improvement")
     return out
 

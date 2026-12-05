@@ -179,3 +179,19 @@ def test_block_bootstrap_resists_autocorrelated_noise():
     assert false_pass[6] < false_pass[1]
     assert false_pass[6] / trials <= 0.12
 
+
+
+def test_repeating_the_normal_odds_never_wins_resamples():
+    # Calibrating a model that outputs the prior gives the prior back only up to rounding.
+    rng = np.random.default_rng(0)
+    dates = np.repeat(np.arange("2022-01", "2026-01", dtype="datetime64[M]"), 50).astype("datetime64[D]")
+    p_base = rng.uniform(0.4, 0.7, len(dates))
+    y = (rng.uniform(size=len(dates)) < p_base).astype(float)
+    # the model computes in float32, so "the same" odds come back up to ~1e-7 apart; nudge toward y
+    p_noise = p_base + 1.2e-7 * np.sign(y - p_base)
+    assert not np.array_equal(p_noise, p_base)
+    boot = E.month_block_bootstrap(p_noise, p_base, y, dates, block_months=3)
+    assert boot["win_share"] == 0.0 and boot["brier_improvement"] == 0.0
+    # a real, consistent improvement still wins
+    p_better = p_base + 0.05 * (y - p_base)
+    assert E.month_block_bootstrap(p_better, p_base, y, dates, block_months=3)["win_share"] == 1.0
