@@ -121,7 +121,7 @@ gate on the untouched test period stays the only verdict that reaches the site.
 
 | Group | About | Source (development) | Note |
 |---|---|---|---|
-| S&P 500 + Dow members | ~500 stocks | Index member lists; prices from Yahoo | Today's members only: survivorship bias (failed or removed companies are missing) |
+| S&P 500 + Dow members | 498 stocks | S&P 500 list from github.com/datasets/s-and-p-500-companies (retrieved 2026-12-05; all 30 Dow stocks are members); one share class per company (GOOG, FOX, NWS left out); TECH and AES left out (Yahoo returned one day of prices); prices from Yahoo | Today's members only: survivorship bias (failed or removed companies are missing) |
 | Broad ETFs | SPY, VTI, QQQ, DIA, IWM, MDY | Yahoo | |
 | Sector ETFs | the 11 Select Sector SPDRs | Yahoo | XLRE (2015) and XLC (2018) reach the ~6-year history needed for a first sample only in 2021-2024, so they add no training samples |
 | Style ETFs | IVE (value), IVW (growth) | Yahoo | |
@@ -132,6 +132,14 @@ training samples, only validation or test ones.
 
 Yahoo is for development only (project rule). A public model needs licensed data (Tiingo), which
 also offers some delisted tickers to reduce survivorship bias.
+
+Download of 2026-12-05 (`python -m kline_model.data --refresh`, Yahoo + FRED, development only):
+all 523 universe tickers downloaded, none failed; prices run from 1996-12-05 (the 30-year window)
+to 2026-12-04, and no ticker misses a SPY trading day inside its own history or has non-positive or
+missing prices. 455 tickers start by 2011 and so can have training samples; 68 start later
+(META, ABBV, PYPL, UBER, PLTR, ... and spin-offs such as FDXF and HONA from 2026) and add only
+validation or test samples, or none. Context series: VIX from 1990, DGS10 1962, DGS3MO 1981,
+BAA10Y 1986, oil 1986 (FRED); dollar index 1996, gold futures 2000 (Yahoo).
 
 ## 7. Filter results
 
