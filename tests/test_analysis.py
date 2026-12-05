@@ -181,3 +181,14 @@ def test_rate_limit(client, monkeypatch):
     codes = [client.get("/api/health").status_code for _ in range(3)]
     assert codes == [200, 200, 429]
     main._hits.clear()
+
+
+def test_track_record_does_not_pass_on_random_walks():
+    # Random-walk prices carry no chart signal, so the similar-charts odds must not earn
+    # "Some evidence" on any horizon; the stability check is what stops lucky small edges.
+    for seed in range(3):
+        tr = analysis.analyze(synthetic(1500, seed=seed), None, with_track_record=True)["track_record"]
+        for key, h in tr.items():
+            assert h["available"], key
+            assert 0.0 <= h["win_share"] <= 1.0
+            assert h["passed"] is False, (seed, key, h)

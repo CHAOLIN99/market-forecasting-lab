@@ -20,7 +20,7 @@ const RANGES = [
   { key: '6M', months: 6 },
   { key: '1Y', months: 12 },
   { key: '3Y', months: 36 },
-  { key: 'All', months: 0 },
+  { key: 'max', months: 0 },
 ] as const
 
 const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -50,6 +50,8 @@ export function KLineChart({ data, theme }: { data: Analysis; theme: Theme }) {
   })
   const [range, setRange] = useState<(typeof RANGES)[number]['key']>('1Y')
   const [hover, setHover] = useState<Bar | null>(null)
+  // The API sends at most 5 years of bars; call it "All" only when that is the whole history.
+  const maxLabel = data.bars.length < data.history_days ? `${Math.round(data.bars.length / 252)}Y` : 'All'
 
   const barsByTime = useMemo(() => new Map(data.bars.map((b) => [b.time, b])), [data])
   const lastBar = data.bars[data.bars.length - 1]
@@ -101,6 +103,8 @@ export function KLineChart({ data, theme }: { data: Analysis; theme: Theme }) {
       wickDownColor: down,
       borderVisible: false,
       priceLineVisible: false,
+      // Cents add nothing on four- to six-digit prices (BRK-A) and crowd the axis.
+      priceFormat: data.last_close >= 1000 ? { type: 'price', precision: 0, minMove: 1 } : { type: 'price', precision: 2, minMove: 0.01 },
     })
     candles.setData(data.bars.map((b) => ({ time: b.time as Time, open: b.open, high: b.high, low: b.low, close: b.close })))
     const volume = chart.addHistogramSeries({ priceFormat: { type: 'volume' }, priceScaleId: '', lastValueVisible: false, priceLineVisible: false })
@@ -216,7 +220,7 @@ export function KLineChart({ data, theme }: { data: Analysis; theme: Theme }) {
         <div className="segmented" role="group" aria-label="Time range">
           {RANGES.map((r) => (
             <button key={r.key} type="button" className={range === r.key ? 'on' : ''} aria-pressed={range === r.key} onClick={() => setRange(r.key)}>
-              {r.key}
+              {r.key === 'max' ? maxLabel : r.key}
             </button>
           ))}
         </div>

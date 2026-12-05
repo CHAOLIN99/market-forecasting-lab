@@ -3,21 +3,25 @@ import type { Analysis, HorizonKey, Range, TrackHorizon } from '../api'
 import { pct, longDate } from '../format'
 import { Term } from './Term'
 
-const SKILL_THRESHOLD = 0.01
-
 function verdict(tr: TrackHorizon | undefined): { tone: 'ok' | 'warn'; text: string } {
   if (!tr || !tr.available || tr.skill === null || tr.skill === undefined) {
-    return { tone: 'warn', text: 'Not enough history to test these odds yet. Treat them as background only.' }
+    return { tone: 'warn', text: 'Not enough history to test these odds yet, so the normal odds are shown as the main figure.' }
   }
-  if (tr.skill > SKILL_THRESHOLD) {
+  if (tr.passed) {
     return {
       tone: 'ok',
-      text: `Tested on ${tr.n} past dates: these odds were a little more accurate than the normal odds. Still a small edge: expect to be wrong often.`,
+      text: `Tested on ${tr.n} past dates: these odds were more accurate than the normal odds, and the edge held up month after month. Still a small edge: expect to be wrong often.`,
+    }
+  }
+  if (tr.skill > 0) {
+    return {
+      tone: 'warn',
+      text: `Tested on ${tr.n} past dates: these odds were slightly more accurate than the normal odds overall, but the edge didn't hold up month after month, so it could be luck. The normal odds are the main figure.`,
     }
   }
   return {
     tone: 'warn',
-    text: `Tested on ${tr.n} past dates: these odds were not more accurate than the normal odds for this stock. The chart shape alone doesn't tell you much here.`,
+    text: `Tested on ${tr.n} past dates: these odds were not more accurate than the normal odds for this stock, so the normal odds are the main figure. The chart shape alone doesn't tell you much here.`,
   }
 }
 
@@ -57,6 +61,8 @@ export function OddsCard({ data }: { data: Analysis }) {
   const sim = data.similar_odds.available ? data.similar_odds.horizons?.[h] : undefined
   const tr = data.track_record?.[h]
   const v = verdict(tr)
+  // Similar-chart odds lead only when their track record passed; otherwise the normal odds lead.
+  const lead = tr?.passed === true
 
   return (
     <section className="card odds-card" aria-labelledby="odds-title">
@@ -75,36 +81,56 @@ export function OddsCard({ data }: { data: Analysis }) {
 
       {sim && sim.available && sim.prob_up !== undefined ? (
         <>
-          <div className="odds-headline">
-            <div className="big">
-              <span className={sim.prob_up >= 0.55 ? 'up' : sim.prob_up <= 0.45 ? 'down' : ''}>{pct(sim.prob_up)}</span>
-              <span className="big-label">
-                chance of being higher in {label}
-                <br />
+          {lead || normal.prob_up === null ? (
+            <div className="odds-headline">
+              <div className="big">
+                <span className={sim.prob_up >= 0.55 ? 'up' : sim.prob_up <= 0.45 ? 'down' : ''}>{pct(sim.prob_up)}</span>
+                <span className="big-label">
+                  chance of being higher in {label}
+                  <br />
+                  <span className="muted">
+                    {sim.ups} of the {sim.n} most similar past charts went up
+                  </span>
+                </span>
+              </div>
+              <div className="compare-normal">
                 <span className="muted">
-                  {sim.ups} of the {sim.n} most similar past charts went up
+                  <Term k="normal_odds">Normal odds</Term> for this stock
                 </span>
-              </span>
+                <strong>{pct(normal.prob_up)}</strong>
+                {normal.prob_up !== null && (
+                  <span className={`delta ${Math.abs(sim.prob_up - normal.prob_up) < 0.02 ? 'muted' : sim.prob_up > normal.prob_up ? 'up' : 'down'}`}>
+                    {Math.abs(sim.prob_up - normal.prob_up) < 0.02
+                      ? 'about the same'
+                      : `${Math.round(Math.abs(sim.prob_up - normal.prob_up) * 100)} points ${sim.prob_up > normal.prob_up ? 'above' : 'below'} normal`}
+                  </span>
+                )}
+              </div>
             </div>
-            <div className="compare-normal">
-              <span className="muted">
-                <Term k="normal_odds">Normal odds</Term> for this stock
-              </span>
-              <strong>{pct(normal.prob_up)}</strong>
-              {normal.prob_up !== null && (
-                <span className={`delta ${sim.prob_up - normal.prob_up >= 0 ? 'up' : 'down'}`}>
-                  {Math.abs(sim.prob_up - normal.prob_up) < 0.02
-                    ? 'about the same'
-                    : `${Math.round(Math.abs(sim.prob_up - normal.prob_up) * 100)} points ${sim.prob_up > normal.prob_up ? 'above' : 'below'} normal`}
+          ) : (
+            <div className="odds-headline">
+              <div className="big">
+                <span>{pct(normal.prob_up)}</span>
+                <span className="big-label">
+                  chance of being higher in {label}: this stock's <Term k="normal_odds">normal odds</Term>
+                  <br />
+                  <span className="muted">how often it was higher after {label} across its history</span>
                 </span>
-              )}
+              </div>
+              <div className="compare-normal">
+                <span className="muted">Similar charts said</span>
+                <strong>{pct(sim.prob_up)}</strong>
+                <span className="delta muted">
+                  {sim.ups} of {sim.n} went up; not reliable here
+                </span>
+              </div>
             </div>
-          </div>
-          <OddsBar prob={sim.prob_up} normal={normal.prob_up} />
+          )}
+          <OddsBar prob={lead || normal.prob_up === null ? sim.prob_up : normal.prob_up} normal={lead ? normal.prob_up : null} />
           <div className="odds-legend">
             <span><i className="dot up-bg" /> higher</span>
             <span><i className="dot down-bg" /> lower</span>
-            <span><i className="tick" /> normal odds</span>
+            {lead && <span><i className="tick" /> normal odds</span>}
           </div>
 
           {sim.range && (
@@ -180,15 +206,21 @@ function TrackRecord({ data }: { data: Analysis }) {
                   </tr>
                 )
               }
-              const better = (r.skill ?? 0) > SKILL_THRESHOLD
+              const skill = r.skill ?? 0
               return (
                 <tr key={h.key}>
                   <td>{h.label}</td>
                   <td>{r.n}</td>
                   <td>{pct(r.hit_rate)}</td>
                   <td>{pct(r.normal_hit_rate)}</td>
-                  <td className={better ? 'up' : 'muted'}>
-                    {better ? `${pct(r.skill, 1)} better` : (r.skill ?? 0) < -SKILL_THRESHOLD ? `${pct(Math.abs(r.skill ?? 0), 1)} worse` : 'no better'}
+                  <td className={r.passed ? 'up' : 'muted'}>
+                    {r.passed
+                      ? `${pct(skill, 1)} better, held up`
+                      : skill > 0
+                        ? `${pct(skill, 1)} better, didn't hold up`
+                        : skill < 0
+                          ? `${pct(Math.abs(skill), 1)} worse`
+                          : 'no better'}
                   </td>
                 </tr>
               )
@@ -198,6 +230,8 @@ function TrackRecord({ data }: { data: Analysis }) {
       </div>
       <p className="muted small">
         Test dates a week apart overlap for the longer horizons, so the effective number of independent tests is smaller than shown.
+        "Held up" means the odds also beat the normal odds in at least 97.5% of resamples that redraw whole months
+        (blocks of 1, 3 and 6 months for 1 week, 1 month and 3 months), the same check the model forecast must pass.
       </p>
     </details>
   )

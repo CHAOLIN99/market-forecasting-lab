@@ -28,6 +28,7 @@ import numpy as np
 import pandas as pd
 
 from kline_model.data import MARKET as BENCHMARK
+from kline_model.bootstrap import BLOCK_MONTHS, MIN_BOOT_WIN, month_block_bootstrap
 from kline_model.features import HORIZONS, TRADING_DAYS
 
 HORIZON_LABELS = {"1w": "1 week", "1m": "1 month", "3m": "3 months"}
@@ -285,12 +286,14 @@ def track_record(df: pd.DataFrame, wf: WindowFeatures, fwd: Dict[str, np.ndarray
     """
     Walk-forward check of the analog odds over the last `years` years: at each
     test date only earlier data is used. Compares the Brier score (mean squared
-    error of a probability) against simply using the normal odds.
+    error of a probability) against simply using the normal odds. "passed" needs a
+    lower Brier score and the month-block bootstrap win share the model gate uses
+    (kline_model.bootstrap), because weekly test dates with 1-3 month outcomes overlap.
     """
     n = len(df)
     first = max(0, n - years * TRADING_DAYS)
     out: Dict[str, Any] = {}
-    collected: Dict[str, tuple[list, list, list]] = {k: ([], [], []) for k in HORIZONS}
+    collected: Dict[str, tuple[list, list, list, list]] = {k: ([], [], [], []) for k in HORIZONS}
     for t in range(first, n - min(HORIZONS.values()), step):
         res = analog_odds(wf, t, fwd, k=N_NEIGHBORS)
         if not res.get("available"):
@@ -300,18 +303,21 @@ def track_record(df: pd.DataFrame, wf: WindowFeatures, fwd: Dict[str, np.ndarray
             outcome = fwd[key][t]
             if not hz or not hz.get("available") or np.isnan(outcome):
                 continue
-            ps, bs, ys = collected[key]
+            ps, bs, ys, ds = collected[key]
             ps.append(hz["prob_up"])
             bs.append(hz["prior"])
             ys.append(1.0 if outcome > 0 else 0.0)
+            ds.append(df.index[t].to_datetime64())
     for key in HORIZONS:
-        ps, bs, ys = collected[key]
+        ps, bs, ys, ds = collected[key]
         if len(ys) < 20:
             out[key] = {"available": False, "n": len(ys)}
             continue
-        p, b, y = map(np.asarray, (ps, bs, ys))
+        p, b, y = (np.asarray(v, dtype=float) for v in (ps, bs, ys))
         brier_m = float(np.mean((p - y) ** 2))
         brier_b = float(np.mean((b - y) ** 2))
+        boot = month_block_bootstrap(p, b, y, np.asarray(ds, dtype="datetime64[D]"),
+                                     block_months=BLOCK_MONTHS[key], seed=0)
         out[key] = {
             "available": True,
             "n": int(len(y)),
@@ -320,6 +326,8 @@ def track_record(df: pd.DataFrame, wf: WindowFeatures, fwd: Dict[str, np.ndarray
             "skill": _f(1 - brier_m / brier_b, 4) if brier_b > 0 else None,
             "hit_rate": _f(np.mean((p > 0.5) == (y == 1)), 4),
             "normal_hit_rate": _f(np.mean((b > 0.5) == (y == 1)), 4),
+            "win_share": _f(boot["win_share"], 4),
+            "passed": bool(brier_m < brier_b and boot["win_share"] >= MIN_BOOT_WIN),
             "from": df.index[first].strftime("%Y-%m-%d"),
         }
     return out
