@@ -77,6 +77,8 @@ To check a Pages-style build locally, build with `VITE_API_BASE=http://127.0.0.1
 
 Every colour comes from [web/src/palette.css](web/src/palette.css): the four palette colours plus a few documented shades. A deeper sage (`#4A6B56`) is used for small text and buttons, because sage itself is 4.1:1 on white and text needs 4.5:1. A terracotta (`#A84F3A`) marks "down", because the palette has no red. Dark mode uses darker shades of the same colours. `web/src/styles.css` maps these onto role variables (`--up`, `--accent`, ...); change a colour in `palette.css`, not in components.
 
+The research dashboard uses the same palette from its own copy, [css/palette.css](css/palette.css), because it has no build step and doesn't import the site's files. `tests/test_palette.py` fails if the two copies differ, so change both together.
+
 ### API
 
 | Route | Returns |
@@ -386,6 +388,8 @@ None of these are committed at the moment (see [Status](#status)); a full `run_e
 ---
 
 ## 8. Design notes (frontend)
+
+The dashboard is intentionally a no-build vanilla JS app. Its colours come from `css/palette.css` (the same palette as Candle Compass). `css/styles.css` turns them into theme variables and per-series chart colours: `--model-*`, `--tier-*`, `--regime-*`, and `--acc-*` for the accuracy heatmap. Each model keeps its own line colour, drawn from palette families: sand and brown for baselines, sage tones for ML, terracotta for deep learning, ink for ensembles. A few muted companions (olive, slate-teal, dusty blue) tell neighbouring ML lines apart.
 
 The dashboard is intentionally a no-build vanilla JS app. Smoothness comes from:
 

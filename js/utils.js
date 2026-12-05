@@ -54,10 +54,14 @@ const parseRoute = (hash) => {
   return { name: "overview", params: {} };
 };
 
-const hueForAcc = (acc) => {
+// Cell tint: terracotta at 40% or lower, sand at 55%, sage at 70% or higher (--acc-low/-mid/-high).
+const accTint = (acc) => {
   if (acc == null || !Number.isFinite(acc)) return null;
-  const pct = clamp((acc * 100 - 40) / 30, 0, 1);
-  return pct * 120;
+  const t = clamp((acc * 100 - 40) / 30, 0, 1);
+  const mix = t < 0.5
+    ? `color-mix(in srgb, var(--acc-mid) ${Math.round(t * 200)}%, var(--acc-low))`
+    : `color-mix(in srgb, var(--acc-high) ${Math.round((t - 0.5) * 200)}%, var(--acc-mid))`;
+  return `color-mix(in srgb, ${mix} 40%, transparent)`;
 };
 
 const pickBestModel = (metricsByModel) => {

@@ -202,9 +202,9 @@ const renderDirectionalHeatmap = ({ host, tickers, models, metricsLookup } = {})
       const td = cells[i];
       const m = td.dataset.model;
       const v = metricsLookup?.[t]?.[m]?.dir_acc;
-      const hue = hueForAcc(v);
+      const tint = accTint(v);
       setText(td, v != null && Number.isFinite(v) ? `${(v * 100).toFixed(1)}%` : "—");
-      td.style.background = hue != null ? `hsl(${hue} 70% 50% / 0.28)` : "";
+      td.style.background = tint ?? "";
     }
   }
 };

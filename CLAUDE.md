@@ -278,6 +278,7 @@ The research dashboard (`dashboard.html`, `js/`, `css/`) is intentionally no-bui
 - Never create fake chart points, zero-fill missing metrics, or silently relabel unavailable results.
 - Keep frontend calculations consistent with Python semantics. Prefer the canonical generated payload for model results rather than duplicating financial calculations in JS.
 - Preserve direct static deployment through the local server.
+- Colours come only from `css/palette.css` (a copy of `web/src/palette.css`; `tests/test_palette.py` keeps them equal) through the variables in `css/styles.css`. Chart series colours are the `--model-*`, `--tier-*` and `--regime-*` variables, not hex values in JS.
 
 ### Candle Compass frontend (`web/`)
 
