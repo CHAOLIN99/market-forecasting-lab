@@ -172,6 +172,19 @@ def rolling_ic(
     return np.array(out, dtype=float)
 
 
+METRIC_KEYS = (
+    "rmse_mean", "mae", "rmse_dollar", "r2", "dir_acc", "ic", "icir",
+    "cls_acc", "cls_precision", "cls_recall", "cls_f1", "cls_auc",
+    "ann_return", "sharpe", "max_dd", "calmar", "sharpe_bench", "sharpe_vs_bench",
+)
+
+
+def no_forecast_metrics() -> Dict[str, float]:
+    """Every metric missing: for a model whose fallback produced no forecast. It is not scored on the
+    days it did forecast, because that would compare it with other models on different dates."""
+    return {k: float("nan") for k in METRIC_KEYS}
+
+
 def full_metrics_block(
     y_price_true: np.ndarray,
     y_price_pred: np.ndarray,

@@ -51,8 +51,9 @@ def git(*args: str) -> str:
 
 
 def added_lines(diff_args: List[str]) -> Tuple[Dict[str, List[Tuple[int, str]]], List[str]]:
-    """Map each changed file to its added (line number, text) pairs; also return newly added paths."""
-    new_files = [p for p in git("diff", "--name-only", "--diff-filter=A", *diff_args).splitlines() if p]
+    """Map each changed file to its added (line number, text) pairs; also return the paths that were
+    added, copied, renamed or modified, so a pickle renamed or edited into place is caught too."""
+    new_files = [p for p in git("diff", "--name-only", "--diff-filter=ACMR", *diff_args).splitlines() if p]
     out: Dict[str, List[Tuple[int, str]]] = {}
     path, lineno, pending = None, 0, 0
     for raw in git("diff", "-U0", "--no-color", "--no-ext-diff", *diff_args).splitlines():

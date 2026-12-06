@@ -12,7 +12,9 @@ import json
 import threading
 import time
 import warnings
+from datetime import datetime, time as clock
 from typing import Any, Dict
+from zoneinfo import ZoneInfo
 
 import joblib
 import numpy as np
@@ -27,6 +29,9 @@ MACRO_TTL_S = 6 * 60 * 60
 SIGNAL_THRESHOLD = 0.0025
 DISCLAIMER = "Educational model output, not financial advice."
 
+NEW_YORK = ZoneInfo("America/New_York")
+# Daily bars settle a little after the 16:00 close.
+SESSION_CLOSE = clock(16, 15)
 _lock = threading.Lock()
 _cache: Dict[str, tuple[float, Any]] = {}
 
@@ -59,7 +64,16 @@ def _download_prices(ticker: str) -> pd.DataFrame:
         df.index = df.index.tz_localize(None)
     df = df.rename(columns=str.title)[["Open", "High", "Low", "Close", "Volume"]]
     df.index.name = "Date"
-    return clean_ohlcv(df).dropna(subset=["Close"])
+    return drop_unfinished_session(clean_ohlcv(df).dropna(subset=["Close"]))
+
+
+def drop_unfinished_session(df: pd.DataFrame, now: datetime | None = None) -> pd.DataFrame:
+    """During US trading hours Yahoo returns today's partial bar; the models were trained on
+    completed sessions only, so forecast from the last finished close."""
+    now = now or datetime.now(NEW_YORK)
+    if len(df) and df.index[-1].date() == now.date() and now.time() < SESSION_CLOSE:
+        return df.iloc[:-1]
+    return df
 
 
 def _macro() -> pd.DataFrame:

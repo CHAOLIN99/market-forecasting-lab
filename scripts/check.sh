@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Every check a commit must pass. Run by .githooks/pre-commit and by CI (.github/workflows/checks.yml).
+# Every check a commit must pass. Run by .githooks/pre-commit and by CI (.github/workflows/ci.yml).
 #   scripts/check.sh --staged        before a commit
 #   scripts/check.sh --base <ref>    a branch or pull request since <ref>
 set -euo pipefail
@@ -13,7 +13,7 @@ fi
 if [ "$1" = "--staged" ]; then
   changed=$(git diff --cached --name-only)
 else
-  changed=$(git diff --name-only "$2...HEAD")
+  changed=$(git diff --name-only "${2:?usage: scripts/check.sh --base <ref>}...HEAD")
 fi
 
 PY="${PYTHON:-.venv/bin/python}"

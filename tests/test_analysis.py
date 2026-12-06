@@ -130,6 +130,25 @@ def test_api_analyze_ok(client):
     assert body["disclaimer"]
 
 
+def test_every_card_gets_the_same_normal_odds():
+    # The page shows one normal-odds figure: the model's blend when it ran, else the whole-history rate.
+    from api import main
+
+    def page(model):
+        return {"model": model, "normal_odds": {"1m": {"n": 100, "prob_up": 0.59, "range": {}},
+                                                "3m": {"n": 90, "prob_up": 0.63, "range": {}}}}
+
+    ran = page({"status": "ok", "horizons": {"1m": {"normal_odds": 0.6}, "3m": {"normal_odds": 0.62}}})
+    main._one_normal_odds(ran)
+    assert {k: (v["prob_up"], v["source"]) for k, v in ran["normal_odds"].items()} == {
+        "1m": (0.6, "blend"), "3m": (0.62, "blend")}
+    for model in ({"status": "not_covered"}, {"status": "not_deployed"}, {"status": "unavailable"}):
+        other = page(model)
+        main._one_normal_odds(other)
+        assert {k: (v["prob_up"], v["source"]) for k, v in other["normal_odds"].items()} == {
+            "1m": (0.59, "history"), "3m": (0.63, "history")}
+
+
 @pytest.mark.parametrize("bad", ["a b", "ABCDEFGHIJKL", "-ABC", "A$B"])
 def test_api_rejects_bad_tickers(client, bad):
     assert client.get(f"/api/analyze/{bad}").status_code == 400

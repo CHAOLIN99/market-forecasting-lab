@@ -22,10 +22,10 @@ from kline_model import features as F
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DIR = ROOT / "saved_models" / "kline"
-# Training reads each context series a day or a week back, and gaps of a few days (holidays, late
-# releases) are normal. A series with no value for two weeks has stopped, and carrying its last
-# value forward would describe an old market, not today's.
-MAX_CONTEXT_AGE = pd.Timedelta(days=14)
+# Training reads each daily FRED series one trading day back and WTI oil five (features.CONTEXT_LAG),
+# so it never saw a value older than that plus a holiday or a late release. Beyond these ages the last
+# value carried forward would describe an older market than the model was trained on.
+MAX_CONTEXT_AGE = {name: pd.Timedelta(days=12 if F.CONTEXT_LAG.get(name, 1) > 1 else 7) for name in F.MODEL_CONTEXT}
 
 
 def _sigmoid(z: float) -> float:
@@ -51,7 +51,8 @@ class Forecaster:
         self.dir = model_dir
         self.meta: Dict[str, Any] = json.loads((model_dir / "meta.json").read_text())
         spec = {"feature_version": F.FEATURE_VERSION, "channels": F.CHANNELS, "scalars": F.SCALARS,
-                "month_channels": F.MONTH_CHANNELS, "month_lookback": F.MONTH_LOOKBACK}
+                "lookback": F.LOOKBACK, "month_channels": F.MONTH_CHANNELS, "month_lookback": F.MONTH_LOOKBACK,
+                "month_days": F.MONTH_DAYS, "horizons": F.HORIZONS}
         if any(self.meta.get(k) != v for k, v in spec.items()):
             raise RuntimeError("model was trained on a different feature set; retrain it")
         ev = self.meta["evaluation"]
@@ -88,13 +89,13 @@ class Forecaster:
         # the close. The monthly view needs SPY's close on the forecast day, so forecast as of the last
         # day both have (as_of says which) rather than fill SPY.
         df = df[df.index <= market.index.max()]
-        if len(df) < F.MIN_HISTORY:
+        if len(df) <= F.MIN_HISTORY:  # the first usable sample is the day after MIN_HISTORY days
             years = F.MIN_HISTORY / F.TRADING_DAYS
             return {"status": "insufficient_history",
                     "message": f"The model needs about {years:.0f} years ({F.MIN_HISTORY} trading days) of history for this stock."}
         stale = [k for k in F.MODEL_CONTEXT
                  if k not in context or context[k].dropna().empty
-                 or context[k].dropna().index.max() < df.index[-1] - MAX_CONTEXT_AGE]
+                 or context[k].dropna().index.max() < df.index[-1] - MAX_CONTEXT_AGE[k]]
         if stale:
             return {"status": "unavailable",
                     "message": f"Market data the model needs is out of date ({', '.join(stale)}), so no model odds are shown."}

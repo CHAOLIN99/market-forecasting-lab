@@ -10,6 +10,7 @@ import argparse
 import gc
 import json
 import sys
+import warnings
 from typing import Any, Dict, List, Optional, Tuple
 
 import joblib
@@ -54,6 +55,7 @@ from evaluate import (
     bootstrap_metric,
     feature_importance_from_model,
     full_metrics_block,
+    no_forecast_metrics,
     next_day_forecast,
     rmse_over_mean,
     strategy_log_returns_from_prices,
@@ -86,6 +88,13 @@ def compute_metrics_row(
     bench_rets: np.ndarray,
     train_rmse_mean: float,
 ) -> Dict[str, Any]:
+    if not np.isfinite(pred_next).all():
+        warnings.warn(f"{ticker} {model}: no forecast for {int((~np.isfinite(pred_next)).sum())} of "
+                      f"{len(pred_next)} test days; its metrics are reported as missing", stacklevel=2)
+        mets = no_forecast_metrics()
+        return {"ticker": ticker, "model": model, "source": source, "rmse_mean_train": train_rmse_mean,
+                "rmse_mean_test": mets.pop("rmse_mean"), "bootstrap_rmse_mean": float("nan"),
+                "bootstrap_rmse_low": float("nan"), "bootstrap_rmse_high": float("nan"), **mets}
     ret_true = np.log(actual_next / close_at_t)
     ret_pred = np.log(pred_next / close_at_t)
 

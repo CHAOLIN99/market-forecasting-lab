@@ -116,7 +116,7 @@ class YFinanceProvider:
     license_note = "Yahoo Finance data via yfinance: personal and development use only."
 
     def __init__(self) -> None:
-        self._hist = TTLCache(ttl=15 * 60)
+        self._hist = TTLCache(ttl=15 * 60, max_items=128)
         self._names = TTLCache(ttl=24 * 3600)
 
     def history(self, ticker: str, years: int) -> pd.DataFrame:
@@ -178,7 +178,7 @@ class TiingoProvider:
         if not api_key:
             raise ProviderError("TIINGO_API_KEY is not set")
         self._headers = {"Authorization": f"Token {api_key}", "Content-Type": "application/json"}
-        self._hist = TTLCache(ttl=60 * 60)
+        self._hist = TTLCache(ttl=60 * 60, max_items=128)
         self._names = TTLCache(ttl=24 * 3600)
         self._client = httpx.Client(timeout=15.0, headers=self._headers)
 
@@ -233,14 +233,16 @@ class TiingoProvider:
         return hits[:limit]
 
     def display_name(self, ticker: str) -> str:
-        def fetch() -> str:
+        def fetch() -> Optional[str]:
             try:
                 meta = self._get(f"/tiingo/daily/{ticker.lower()}")
-                return meta.get("name") or ticker
             except ProviderError:
-                return ticker
+                log.warning("name lookup failed for %s; showing the ticker", ticker)
+                return None
+            return meta.get("name") or ticker
 
-        return self._names.get_or_set(ticker, fetch)
+        # A failed lookup is not cached, so the name appears once Tiingo answers again.
+        return self._names.get_or_set(ticker, fetch, keep=lambda name: name is not None) or ticker
 
 
 def make_provider() -> PriceProvider:

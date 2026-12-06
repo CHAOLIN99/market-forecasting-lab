@@ -536,6 +536,7 @@ def main(argv: Optional[list] = None) -> int:
         },
         "normal_odds": normal_odds_meta(pool, weights),
         "evaluation": ev,
+        "training": {**history, "torch": torch.__version__},
         "config": run_config(args),
     }
     (stage / "meta.json").write_text(json.dumps(meta, indent=1))

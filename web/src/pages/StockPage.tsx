@@ -12,8 +12,18 @@ import { ModelCard } from '../components/ModelCard'
 import { AtAGlance } from '../components/AtAGlance'
 import { Term } from '../components/Term'
 
-// Analyses are cached for the session so switching between watchlist stocks is instant.
-const cache = new Map<string, Analysis>()
+// Analyses are kept for 15 minutes (the server's own cache time) so switching between watchlist
+// stocks is instant without showing old prices to a tab left open. A result whose model data was
+// unavailable is not kept, so revisiting the stock asks again, as the server does.
+const CACHE_MS = 15 * 60 * 1000
+const cache = new Map<string, { at: number; data: Analysis }>()
+
+function cached(symbol: string): Analysis | undefined {
+  const hit = cache.get(symbol)
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.data
+  cache.delete(symbol)
+  return undefined
+}
 
 type State = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ok'; data: Analysis }
 
@@ -29,13 +39,13 @@ export function StockPage({
   onToggleWatch: () => void
 }) {
   const [state, setState] = useState<State>(() => {
-    const hit = cache.get(symbol)
+    const hit = cached(symbol)
     return hit ? { status: 'ok', data: hit } : { status: 'loading' }
   })
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    const hit = cache.get(symbol)
+    const hit = cached(symbol)
     if (hit) {
       setState({ status: 'ok', data: hit })
       return
@@ -45,7 +55,7 @@ export function StockPage({
     api
       .analyze(symbol, ctrl.signal)
       .then((data) => {
-        cache.set(symbol, data)
+        if (data.model.status !== 'unavailable') cache.set(symbol, { at: Date.now(), data })
         setState({ status: 'ok', data })
       })
       .catch((e: Error) => {

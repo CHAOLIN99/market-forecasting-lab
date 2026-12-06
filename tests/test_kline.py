@@ -226,7 +226,8 @@ def test_export_and_serve_roundtrip(tmp_path, monkeypatch):
     untested = {"available": False, "reason": "too few test outcomes", "n": 3}
     meta = {
         "feature_version": F.FEATURE_VERSION, "channels": F.CHANNELS, "scalars": F.SCALARS,
-        "month_channels": F.MONTH_CHANNELS, "month_lookback": F.MONTH_LOOKBACK,
+        "lookback": F.LOOKBACK, "month_channels": F.MONTH_CHANNELS, "month_lookback": F.MONTH_LOOKBACK,
+        "month_days": F.MONTH_DAYS, "horizons": F.HORIZONS,
         # BBB is trained on but training-only, so it is not served
         "data": {"n_tickers": 2, "tickers": ["AAA", "BBB"], "served": ["AAA"],
                  "train_end": "x", "val_end": "y", "test_last_date": "z"},
@@ -393,3 +394,17 @@ def test_apply_shrink_writes_the_blend_into_the_model_scalars():
     np.testing.assert_allclose(pool.scalars[r, F.RATE_COLS] + 0.5, w * pool.own[r] + (1 - w) * pool.pooled[r], atol=1e-6)
     np.testing.assert_array_equal(pool.scalars[:, 0], log_sigma)
     np.testing.assert_array_equal(pool.scalars[:, F.RATE_COLS.stop:], screened)
+
+
+def test_vix_channel_reads_the_previous_day():
+    # FRED publishes VIX the next day, so day t's channel must not move when day t's VIX does.
+    n = 1700
+    df, (m, ctx) = synthetic(n, 1), market_and_context(n)
+    t, vix = 1500, F.CHANNELS.index("vix")
+    base = F.build_features(df, m, ctx).channels[t, vix]
+    today = dict(ctx, VIX=ctx["VIX"].copy())
+    today["VIX"].iloc[t] *= 3
+    assert F.build_features(df, m, today).channels[t, vix] == pytest.approx(base)
+    yesterday = dict(ctx, VIX=ctx["VIX"].copy())
+    yesterday["VIX"].iloc[t - 1] *= 3
+    assert F.build_features(df, m, yesterday).channels[t, vix] != pytest.approx(base)
