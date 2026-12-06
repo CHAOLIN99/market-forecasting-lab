@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -11,6 +12,7 @@ import pytest
 torch = pytest.importorskip("torch")
 
 from kline_model import dataset as D
+from kline_model import evaluate as E
 from kline_model import train as T
 from kline_model.model import KLineNet
 from tests.test_kline import market_and_context, synthetic
@@ -84,3 +86,14 @@ def test_run_config_writes_repo_paths_relative(tmp_path):
     assert cfg["out"] == str(tmp_path / "run")
     assert cfg["lr"] == 3e-4
     json.dumps(cfg)
+
+
+def test_epoch_choice_scores_up_down_only():
+    pool = SimpleNamespace(up=np.array([[1.0, 0.0], [0.0, np.nan]]), beat=np.array([[1.0, 1.0], [1.0, 1.0]]))
+    logits = np.array([[0.4, -0.2], [-0.1, 0.3]])
+    rows = np.array([0, 1])
+    got = T.mean_log_loss({"up": logits, "beat": np.full((2, 2), -9.0)}, pool, rows)
+    p = E.sigmoid(logits)
+    expected = (E.log_loss(p[:, 0], np.array([1.0, 0.0])) + E.log_loss(p[:1, 1], np.array([0.0]))) / 2
+    assert got == pytest.approx(expected)
+    assert got == T.mean_log_loss({"up": logits, "beat": np.full((2, 2), 9.0)}, pool, rows)

@@ -278,6 +278,14 @@ def test_export_and_serve_roundtrip(tmp_path, monkeypatch):
     assert fc.forecast(synthetic(n), m, stale)["status"] == "unavailable"
     assert fc.forecast(synthetic(n), m, {k: v for k, v in ctx.items() if k != "DGS3MO"})["status"] == "unavailable"
 
+    # a pooled rate stored more than a year before the forecast day gives no odds
+    meta["normal_odds"]["as_of"] = str((stock.index[-1] - inference.MAX_POOLED_AGE - pd.Timedelta(days=1)).date())
+    (tmp_path / "meta.json").write_text(json.dumps(meta))
+    assert inference.Forecaster(tmp_path).forecast(stock, m, ctx)["status"] == "unavailable"
+    meta["normal_odds"]["as_of"] = str((stock.index[-1] - inference.MAX_POOLED_AGE).date())
+    (tmp_path / "meta.json").write_text(json.dumps(meta))
+    assert inference.Forecaster(tmp_path).forecast(stock, m, ctx)["status"] == "ok"
+
     # a horizon that failed its gate publishes no model odds either
     meta["evaluation"]["horizons"]["1m"] = failed
     (tmp_path / "meta.json").write_text(json.dumps(meta))
@@ -341,6 +349,17 @@ def test_gates_use_served_tickers_and_skip_no_beat_labels():
         assert ev["beat"][key]["model"]["n"] == int(np.isfinite(pool.beat[aaa_te, j]).sum())
         # an untrained network is exactly the normal odds, so it never "wins" a resample
         assert ev["beat"][key]["bootstrap_vs_normal"]["win_share"] == 0.0
+    # the volatility gate's typical ratio comes from served tickers' training rows only
+    tr = pool.splits["train"]
+    served_tr = tr[pool.ticker_id[tr] != pool.tickers.index("CCC")]
+    vol = ev["volatility"]
+    assert vol["typical_log_ratio"] == pytest.approx(float(np.nanmedian(pool.logvol[served_tr])))
+    assert vol["typical_log_ratio"] != pytest.approx(float(np.nanmedian(pool.logvol[tr])))
+    for name in ("bootstrap_vs_no_change", "bootstrap_vs_typical"):
+        assert vol[name]["block_months"] == B.BLOCK_MONTHS["1m"]
+    beats_both = vol["mae_model"] < 0.95 * min(vol["mae_no_change"], vol["mae_typical"])
+    wins_both = min(vol["bootstrap_vs_no_change"]["win_share"], vol["bootstrap_vs_typical"]["win_share"]) >= B.MIN_BOOT_WIN
+    assert vol["passed"] == (beats_both and wins_both)
 
 
 def test_pooled_rate_sums_served_counts_by_date():
@@ -408,3 +427,29 @@ def test_vix_channel_reads_the_previous_day():
     yesterday = dict(ctx, VIX=ctx["VIX"].copy())
     yesterday["VIX"].iloc[t - 1] *= 3
     assert F.build_features(df, m, yesterday).channels[t, vix] != pytest.approx(base)
+
+
+def test_normal_odds_prior_and_baseline_share_one_clip():
+    # The model's prior and the normal-odds baseline it is scored against must clip extreme rates the same way.
+    import torch
+
+    from kline_model.model import KLineNet
+
+    extreme = torch.tensor([-0.5, 0.5])  # centered rates of 0% and 100%
+    prior = KLineNet._prior(extreme).numpy()
+    np.testing.assert_allclose(prior, E.logit(np.array([B.NORMAL_CLIP, 1 - B.NORMAL_CLIP])), rtol=1e-5)
+
+
+def test_api_imports_without_training_dependencies():
+    # The deployed API installs neither scikit-learn nor torch; importing either must not be needed to serve.
+    import subprocess
+    import sys
+
+    code = ("import builtins\nreal = builtins.__import__\n"
+            "def block(name, *a, **k):\n"
+            "    if name.split('.')[0] in ('sklearn', 'torch'):\n"
+            "        raise ModuleNotFoundError(name)\n"
+            "    return real(name, *a, **k)\n"
+            "builtins.__import__ = block\nimport api.main\n")
+    run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)  # noqa: S603 (constant code string, run by this interpreter)
+    assert run.returncode == 0, run.stderr[-2000:]

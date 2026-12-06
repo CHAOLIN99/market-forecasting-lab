@@ -223,8 +223,10 @@ Weaknesses to keep in mind when reading the full run:
   The honesty gate is computed on served tickers only, so its verdict matches what the site shows.
 - `kline_model/model.py`: a second encoder for the monthly view.
 - A screening script for section 5, run on the login node or locally (cheap, no GPU).
-- Epoch choice: one network serves both outcomes, so validation picks one epoch by the mean log loss
-  over both outcomes and both horizons (epoch 0 = the normal odds still wins ties). Each head's
+- Epoch choice: validation picks one epoch by the mean up/down log loss over both horizons (epoch 0 =
+  the normal odds still wins ties). "Beats the S&P 500" does not count, since it is not served
+  (decision 9; changed from both outcomes 2026-12-06, owner-approved; sweep results before that
+  date ranked settings on both outcomes). Each head's
   calibration slope `a` is then fitted on validation separately, so a head the chosen epoch didn't
   improve is pulled back toward its normal odds (approved by the owner 2026-12-05).
 - Speed changes already approved: data kept on the GPU with BF16, a small-sample sweep before the
