@@ -278,6 +278,14 @@ def test_export_and_serve_roundtrip(tmp_path, monkeypatch):
     assert fc.forecast(synthetic(n), m, stale)["status"] == "unavailable"
     assert fc.forecast(synthetic(n), m, {k: v for k, v in ctx.items() if k != "DGS3MO"})["status"] == "unavailable"
 
+    # a pooled rate stored more than a year before the forecast day gives no odds
+    meta["normal_odds"]["as_of"] = str((stock.index[-1] - inference.MAX_POOLED_AGE - pd.Timedelta(days=1)).date())
+    (tmp_path / "meta.json").write_text(json.dumps(meta))
+    assert inference.Forecaster(tmp_path).forecast(stock, m, ctx)["status"] == "unavailable"
+    meta["normal_odds"]["as_of"] = str((stock.index[-1] - inference.MAX_POOLED_AGE).date())
+    (tmp_path / "meta.json").write_text(json.dumps(meta))
+    assert inference.Forecaster(tmp_path).forecast(stock, m, ctx)["status"] == "ok"
+
     # a horizon that failed its gate publishes no model odds either
     meta["evaluation"]["horizons"]["1m"] = failed
     (tmp_path / "meta.json").write_text(json.dumps(meta))
