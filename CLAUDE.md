@@ -43,7 +43,7 @@ python -m kline_model.sweep results/kline_sweep        # rank the sweep settings
 sbatch scripts/sbatch_kline.sh                         # full training on the cluster (add the sweep's winning flags)
 ```
 
-Environment: `PRICE_PROVIDER`, `TIINGO_API_KEY`, `KLINE_MODEL_DIR`, `ALLOWED_ORIGINS`, `RATE_LIMIT_PER_MIN`, `TRUST_PROXY` (see README).
+Environment: `KLINE_MODEL_DIR`, `ALLOWED_ORIGINS`, `RATE_LIMIT_PER_MIN`, `TRUST_PROXY` (see README).
 
 ### Known gaps (as of 2026-12-06)
 
@@ -51,12 +51,12 @@ Environment: `PRICE_PROVIDER`, `TIINGO_API_KEY`, `KLINE_MODEL_DIR`, `ALLOWED_ORI
 - The first full K-line run (2026-12-05, 181 tickers; commit `3b2b0c7`) failed the up/down gate on every horizon; validation picked epoch 0. Range and volatility passed. On 2022+ the normal odds were themselves miscalibrated for 1m/3m (ECE 0.053/0.079).
 - The v3 full run (2026-12-06, BYU cluster, `--d-model 96` from the sweep; 506 tickers trained, 500 served) failed the up/down and beat gates on both horizons: validation picked epoch 0, so the served odds equal the normal odds. Test ECE of the normal odds 0.043 (1m) / 0.061 (3m), AUC 0.474 / 0.483. Range coverage 78.9% / 80.5% and the volatility forecast passed (`saved_models/kline/report.md`). All six sweep settings are in `results/kline_sweep/`; only `wide` beat the normal odds on validation (by 0.0012).
 - The served model's pooled rate is dated 2026-12-04; after a year (`inference.MAX_POOLED_AGE`, about 2027-12-04) the site stops showing model odds and uses each stock's whole-history rate until the model is retrained.
-- The BYU cluster account ends about 2026-12-30 and will not be renewed. The site needs no training to run (onnxruntime on CPU, live prices from Tiingo, FRED context). Retraining runs on a Mac without `--bf16`/`--gpu-data` (README, "Training without the cluster"); a full-size run has not yet been timed there. Any new training or methodology change needs the owner's go-ahead.
+- The BYU cluster account ends about 2026-12-30 and will not be renewed. The site needs no training to run (onnxruntime on CPU, live prices from Yahoo, FRED context) and serves the cluster-trained model. Retraining runs on a Mac without `--bf16`/`--gpu-data` (README, "Training without the cluster"): 40 tickers x 3 epochs took 103 s and 6.3 GB on an M4; a full-size run has not been timed. Any new training or methodology change needs the owner's go-ahead.
 - Input screen of 2026-12-05 (plan section 7, `results/kline_screen/`): 6 of 44 placebos passed, so a test now counts only if its placebo fails. The model reads the kept inputs as scalars (`features.SCREENED`: mom_12_1, spy_trend, oil_12m lagged 5 trading days because FRED publishes it late, term_spread; VIX is the daily channel). Most are market-wide timing inputs judged on one 4-year validation path.
-- Public launch needs a Tiingo key; yfinance is dev-only. Live since 2026-12-05: GitHub Pages (`.github/workflows/pages.yml`, repo variable `API_BASE` = https://candle-compass-api.onrender.com) + Render free plan (`render.yaml`, Tiingo provider; sleeps when idle). Whether the Tiingo key's plan covers public display is the owner's to confirm. `Dockerfile` runs the API in a container for local use. Hugging Face Docker Spaces were rejected: they need a paid plan.
+- The site is a personal, non-commercial project and serves Yahoo prices through yfinance (owner decision 2026-12-06; Yahoo's terms allow personal use and do not license redistribution, which the owner accepts). Live since 2026-12-05: GitHub Pages (`.github/workflows/pages.yml`, repo variable `API_BASE` = https://candle-compass-api.onrender.com) + Render free plan (`render.yaml`, yfinance provider; sleeps when idle). Yahoo can throttle cloud servers; the API then returns 502 with a plain message. `Dockerfile` runs the API in a container for local use. Hugging Face Docker Spaces were rejected: they need a paid plan.
 - The repo lives in OneDrive, which sometimes renames `web/dist/assets` to `assets 2` after a rebuild. Local builds then serve no JavaScript; CI builds are unaffected.
 - The training universe is today's surviving large caps (survivorship bias); the gate result applies only to that universe.
-- The committed model was trained and gated on Yahoo prices (`data/universe/_manifest.json`) but the site serves Tiingo prices. Rebuilding the cache from Tiingo before a retrain changes the training data and needs the owner's go-ahead.
+- The committed model was trained and gated on Yahoo prices (`data/universe/_manifest.json`), the source the site serves.
 - The page shows one normal-odds figure (`api/main.py:_one_normal_odds`): the model's blend for covered stocks, else the whole-history rate. The similar-chart track record still scores against the stock's own past rate at each date; its text says so.
 - Research pipeline methodology fixed 2026-12-06 (owner-approved): daily FRED lag; simple benchmark returns in `sharpe_vs_bench`; no forward fill of prices or technical features; `cls_*` scored against the next-day direction the forecast predicts; RMSE interval from a 21-day circular block bootstrap. Research results and models saved before these changes are stale until `run_experiment.py` is rerun.
 
@@ -97,7 +97,7 @@ The Candle Compass site in `web/` is the one approved exception: the user explic
 | `data/` | Cached Yahoo Finance and FRED inputs |
 | `saved_models/` | Trained models, scalers, and related artifacts |
 | `results/` | Metrics, charts, metadata, dashboard payload |
-| `api/` | Candle Compass FastAPI app: providers (yfinance dev / Tiingo licensed), chart analysis, routes, rate limiting |
+| `api/` | Candle Compass FastAPI app: Yahoo price provider (yfinance), chart analysis, routes, rate limiting |
 | `kline_model/` | Pooled K-line up/down model: features, dataset/splits, model, evaluation + honesty gate, training, ONNX inference |
 | `web/` | Candle Compass React frontend (Vite dev server proxies `/api` to 127.0.0.1:8000) |
 | `tests/` | pytest suite for `api/` and `kline_model/` (`.venv/bin/python -m pytest tests -q`); `fixtures.py` synthetic prices; `e2e_api.py` API for browser tests |
@@ -261,7 +261,7 @@ Saved models and scalers encode assumptions about the training pipeline.
 
 - `server.py` (research dashboard): preserve loopback binding by default and the Host-header/DNS-rebinding protection. Do not expose it on `0.0.0.0` without explicit approval and security review.
 - `api/main.py` (Candle Compass) is approved for public deployment behind a proxy. Keep its protections: strict ticker regex (US listings only), per-IP rate limiting (`RATE_LIMIT_PER_MIN`; rightmost `X-Forwarded-For` only when `TRUST_PROXY=1`), security headers, generic error messages with details logged server-side, and the path-traversal check on the SPA fallback.
-- Public launch needs licensed price data (`PRICE_PROVIDER=tiingo` + `TIINGO_API_KEY`). Yahoo/yfinance is for local development only.
+- The site serves Yahoo prices through yfinance as a personal, non-commercial project (owner decision 2026-12-06). A commercial service would need a provider whose plan licenses public display.
 - Keep API response schemas predictable and documented.
 - Validate ticker names and route parameters. Never use untrusted path fragments to construct filesystem paths.
 - Validate external data before inference.

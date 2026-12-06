@@ -1,12 +1,8 @@
 """
-Price-data providers.
-
-The site needs daily OHLCV bars and a ticker search. Which provider serves them
-is chosen with the PRICE_PROVIDER environment variable:
-
-- ``yfinance`` (default): free, no key. Fine for development and personal use,
-  but Yahoo's terms do not allow redistributing its data on a public site.
-- ``tiingo``: licensed for display with a paid plan. Needs TIINGO_API_KEY.
+Price data for the site: daily OHLCV bars and a ticker search from Yahoo Finance via yfinance
+(free, no key). Yahoo's terms allow personal use and do not license redistribution; the owner
+accepts that for this personal project (2026-12-06). Another source can replace YFinanceProvider
+by implementing PriceProvider.
 
 Every provider returns a DataFrame indexed by date (tz-naive, ascending) with
 columns Open, High, Low, Close, Volume, where prices are split/dividend adjusted.
@@ -15,13 +11,11 @@ columns Open, High, Low, Close, Volume, where prices are split/dividend adjusted
 from __future__ import annotations
 
 import logging
-import os
 import threading
 import time
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional, Protocol
+from typing import Any, Callable, Dict, List, Protocol
 
-import httpx
 import pandas as pd
 from zoneinfo import ZoneInfo
 
@@ -113,7 +107,7 @@ def _drop_unfinished_day(df: pd.DataFrame) -> pd.DataFrame:
 
 class YFinanceProvider:
     name = "yfinance"
-    license_note = "Yahoo Finance data via yfinance: personal and development use only."
+    license_note = "Prices from Yahoo Finance (via yfinance) for a personal, non-commercial project."
 
     def __init__(self) -> None:
         self._hist = TTLCache(ttl=15 * 60, max_items=128)
@@ -167,88 +161,3 @@ class YFinanceProvider:
             return ticker
 
         return self._names.get_or_set(ticker, fetch)
-
-
-class TiingoProvider:
-    name = "tiingo"
-    license_note = "End-of-day data from Tiingo."
-    BASE = "https://api.tiingo.com"
-
-    def __init__(self, api_key: str) -> None:
-        if not api_key:
-            raise ProviderError("TIINGO_API_KEY is not set")
-        self._headers = {"Authorization": f"Token {api_key}", "Content-Type": "application/json"}
-        self._hist = TTLCache(ttl=60 * 60, max_items=128)
-        self._names = TTLCache(ttl=24 * 3600)
-        self._client = httpx.Client(timeout=15.0, headers=self._headers)
-
-    def _get(self, path: str, params: Optional[Dict[str, Any]] = None) -> Any:
-        try:
-            resp = self._client.get(f"{self.BASE}{path}", params=params)
-        except httpx.HTTPError as exc:
-            raise ProviderError(f"tiingo request failed: {exc}") from exc
-        if resp.status_code == 404:
-            raise TickerNotFound(path)
-        if resp.status_code != 200:
-            raise ProviderError(f"tiingo returned HTTP {resp.status_code}")
-        return resp.json()
-
-    def history(self, ticker: str, years: int) -> pd.DataFrame:
-        def fetch() -> pd.DataFrame:
-            start = (pd.Timestamp.today() - pd.DateOffset(years=years)).strftime("%Y-%m-%d")
-            rows = self._get(f"/tiingo/daily/{ticker.lower()}/prices", {"startDate": start})
-            if not rows:
-                raise TickerNotFound(ticker)
-            df = pd.DataFrame(rows).set_index("date")
-            df = df.rename(
-                columns={
-                    "adjOpen": "Open",
-                    "adjHigh": "High",
-                    "adjLow": "Low",
-                    "adjClose": "Close",
-                    "adjVolume": "Volume",
-                }
-            )
-            return _clean(df)
-
-        return self._hist.get_or_set((ticker, years), fetch)
-
-    def search(self, query: str, limit: int = 8) -> List[SearchHit]:
-        # Tiingo lists the same ticker once per country (AAPL in the US and in Canada) and keeps
-        # delisted symbols; ask for extra rows so `limit` remain after keeping active US listings.
-        rows = self._get("/tiingo/utilities/search", {"query": query, "limit": limit * 3})
-        hits: List[SearchHit] = []
-        seen = set()
-        for r in rows:
-            kind = (r.get("assetType") or "").upper()
-            if kind == "STOCK":
-                kind = "EQUITY"
-            symbol = (r.get("ticker") or "").upper()
-            if kind not in ("EQUITY", "ETF") or r.get("countryCode") != "US" or r.get("isActive") is False:
-                continue
-            if not symbol or symbol in seen:
-                continue
-            seen.add(symbol)
-            hits.append(SearchHit(symbol, r.get("name", ""), "US", kind))
-        return hits[:limit]
-
-    def display_name(self, ticker: str) -> str:
-        def fetch() -> Optional[str]:
-            try:
-                meta = self._get(f"/tiingo/daily/{ticker.lower()}")
-            except ProviderError:
-                log.warning("name lookup failed for %s; showing the ticker", ticker)
-                return None
-            return meta.get("name") or ticker
-
-        # A failed lookup is not cached, so the name appears once Tiingo answers again.
-        return self._names.get_or_set(ticker, fetch, keep=lambda name: name is not None) or ticker
-
-
-def make_provider() -> PriceProvider:
-    choice = os.environ.get("PRICE_PROVIDER", "yfinance").strip().lower()
-    if choice == "tiingo":
-        return TiingoProvider(os.environ.get("TIINGO_API_KEY", ""))
-    if choice == "yfinance":
-        return YFinanceProvider()
-    raise ProviderError(f"unknown PRICE_PROVIDER {choice!r}")

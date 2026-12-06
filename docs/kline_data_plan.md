@@ -67,16 +67,16 @@ pass the test in section 5; nothing here is accepted yet.
 | Yield curve: 10-year minus 3-month Treasury | Inversions come before recessions and weak markets | Fama & French (1989); Estrella & Mishkin (1998) | FRED DGS10, DGS3MO, daily from 1981; lag 1 day | Candidate |
 | Credit spread: Moody's Baa minus 10-year Treasury | Rising spreads signal financial stress | Fama & French (1989); Gilchrist & Zakrajšek (2012) | FRED BAA10Y (daily, 1986+; verify availability). Not ICE BofA: FRED keeps only 3 years of it since April 2026 | Candidate |
 | Small caps vs large caps (IWM vs SPY) | Risk appetite | Weak, mostly descriptive | ETFs, cached | Test; low expectation |
-| US dollar (broad index) | Global money flows, exporters' earnings | Weak market-wide; sector-specific | ICE dollar index DX-Y.NYB (Yahoo, long history); FRED DTWEXBGS starts only in 2006. Yahoo-only: if it passes screening, serving needs a licensed source | Test; low expectation (owner: keep, 2026-12-05) |
+| US dollar (broad index) | Global money flows, exporters' earnings | Weak market-wide; sector-specific | ICE dollar index DX-Y.NYB (Yahoo, long history); FRED DTWEXBGS starts only in 2006. Yahoo-only, like the site's prices | Test; low expectation (owner: keep, 2026-12-05) |
 | Oil | Energy costs, inflation | Driesprong, Jacobsen & Maat (2008), but contested | FRED DCOILWTICO or USO | Test; low expectation (owner: keep, 2026-12-05) |
-| Gold | Inflation and fear hedge | Weak and inconsistent for stock returns | Gold futures GC=F (Yahoo, from ~2000); GLD starts only in late 2004. Yahoo-only: if it passes screening, serving needs a licensed source | Test; low expectation (owner: keep, 2026-12-05) |
+| Gold | Inflation and fear hedge | Weak and inconsistent for stock returns | Gold futures GC=F (Yahoo, from ~2000); GLD starts only in late 2004. Yahoo-only, like the site's prices | Test; low expectation (owner: keep, 2026-12-05) |
 
 ### Excluded, with the reason
 
 | Input | Why it's out |
 |---|---|
 | Bitcoin | Data starts in 2014, so it overlaps under 4 years of the training period (ends 2017): too little to learn from or verify. No long-run evidence for stock returns. |
-| Valuation (P/E, dividend yield, CAPE) | Among the stronger long-horizon results (Campbell & Shiller 1988), but needs fundamentals data the project doesn't have. Possible later, with a licensed source. |
+| Valuation (P/E, dividend yield, CAPE) | Among the stronger long-horizon results (Campbell & Shiller 1988), but needs fundamentals data the project doesn't have. Possible later, with a fundamentals source. |
 | ICE BofA high-yield spread | FRED serves only the last 3 years since April 2026; replaced by BAA10Y. |
 
 ## 5. The three filters every input must pass
@@ -130,8 +130,9 @@ gate on the untouched test period stays the only verdict that reaches the site.
 Every group above also lacks newer tickers' early years: a stock that listed after ~2012 has no
 training samples, only validation or test ones.
 
-Yahoo is for development only (project rule). A public model needs licensed data (Tiingo), which
-also offers some delisted tickers to reduce survivorship bias.
+The site serves Yahoo prices too, as a personal, non-commercial project (owner decision 2026-12-06),
+so the model is trained and served on the same source. Yahoo has no delisted tickers, so survivorship
+bias stays (see decision 9).
 
 Download of 2026-12-05 (`python -m kline_model.data --refresh`, Yahoo + FRED, development only):
 all 523 universe tickers downloaded, none failed; prices run from 1996-12-05 (the 30-year window)
@@ -245,7 +246,7 @@ Weaknesses to keep in mind when reading the full run:
 6. ~~Sector input~~ **Decided 2026-12-05: dropped for v3** (no dated sector source; XLRE/XLC too short).
 7. ~~Screening threshold~~ **Decided 2026-12-05: bootstrap win share >= 0.975, plus the placebo check.**
 8. ~~Russell 1000 member list~~ **Decided 2026-12-05: dropped.** No member list with clear terms of use; the universe is S&P 500 + Dow members plus the ETFs.
-9. ~~"Beats the S&P 500" on the public site~~ **Decided 2026-12-05: built and gated in v3, but not shown publicly** until it is rebuilt with Tiingo's delisted tickers and passes the gate again.
+9. ~~"Beats the S&P 500" on the public site~~ **Decided 2026-12-05: built and gated in v3, but not shown publicly** until it is rebuilt with delisted tickers (a source other than Yahoo) and passes the gate again.
 10. ~~Pooled rate at serving time~~ **Decided 2026-12-05: stored at training in `meta.json`; the site uses the latest value and shows its date** (section 13).
 
 ## 11. Comparison with other projects (surveyed 2026-12-05)
@@ -283,14 +284,14 @@ Shown next to the up/down odds, never instead of them.
 | Item | Definition |
 |---|---|
 | Label at day t, horizon h | 1 if `log(close[t+h] / close[t]) > log(spy[t+h] / spy[t])`, else 0. Strictly greater, so a tie counts as "did not beat". |
-| Prices | Split- and dividend-adjusted closes for both (yfinance `auto_adjust=True`, Tiingo `adjClose`), so it is total return vs total return. |
+| Prices | Split- and dividend-adjusted closes for both (yfinance `auto_adjust=True`), so it is total return vs total return. |
 | Horizons | 1 month and 3 months, as for up/down. |
 | Normal odds | The stock's own share of past h-day periods in which it beat SPY, over the last ~10 years, using only outcomes already known at t (same rule as the up/down normal odds). |
 | Model output | A second probability head, anchored on these normal odds and calibrated the same way: `p = sigmoid(prior + a*(z - prior))`, `a` fitted on validation only. |
 | Honesty gate | The same checks as up/down, separately per horizon: Brier and log loss below the normal odds, ECE <= 0.03, block-bootstrap win share >= 0.975. A failed horizon shows the normal odds and the reason. |
 | Who gets it (once public, decision 9) | Stocks and stock ETFs in the served list (section 9). Not bond or commodity ETFs, not SPY, and not funds that track the whole US market (VTI, VOO, IVV), whose result vs SPY is mostly tracking noise. |
 | Filter 3 (section 5) | Every candidate input is screened on both outcomes; results are recorded per outcome. |
-| Survivorship | Stronger here than for up/down: today's survivors beat SPY in their past almost by construction, so these normal odds lean high, and the 2022+ test only holds companies still listed in 2026. The gate result applies to survivors. It stays off the public site until rebuilt with delisted tickers (Tiingo) and gated again (decision 9). |
+| Survivorship | Stronger here than for up/down: today's survivors beat SPY in their past almost by construction, so these normal odds lean high, and the 2022+ test only holds companies still listed in 2026. The gate result applies to survivors. It stays off the public site until rebuilt with delisted tickers (needs a source other than Yahoo) and gated again (decision 9). |
 
 **Wording on the site (once public):** "Chance it beats the S&P 500 over the next month", with a glossary entry
 that explains "the market" and says this is a comparison, not a forecast that the stock will rise.

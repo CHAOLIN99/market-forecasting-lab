@@ -10,8 +10,8 @@ The research results were removed on 2026-12-05 because they predated fixes to e
 
 - the Candle Compass site serves that model. Its up/down odds failed the honesty gate on both horizons, so the site shows the normal odds and says why; the likely range and the volatility forecast passed and are shown (`saved_models/kline/report.md`);
 - the research dashboard shows "Dashboard data not found" until `run_experiment.py` regenerates `results/`;
-- the site is live (2026-12-05): GitHub Pages serves `web/`, and the API runs on Render's free plan at <https://candle-compass-api.onrender.com> with Tiingo data (`API_BASE` is set to that address). The free plan sleeps after about 15 idle minutes, so the first visit after a pause can take up to a minute. Tiingo's terms tie display on a public site to a paid plan; check the key's plan covers it. Hugging Face was considered and dropped: its Docker Spaces need a paid plan.
-- search lists each US ticker once: the Tiingo provider keeps active US listings only (its search also returns e.g. AAPL's Canadian listing) and the `/api/search` route drops repeated tickers for either provider.
+- the site is live (2026-12-05): GitHub Pages serves `web/`, and the API runs on Render's free plan at <https://candle-compass-api.onrender.com> with Yahoo Finance prices via yfinance (`API_BASE` is set to that address). The free plan sleeps after about 15 idle minutes, so the first visit after a pause can take up to a minute. This is a personal, non-commercial project. Yahoo's terms allow personal use and do not license redistributing its data; the owner accepts that for this project (2026-12-06). Hugging Face was considered and dropped: its Docker Spaces need a paid plan.
+- search lists each US ticker once: the `/api/search` route drops foreign listings (e.g. `SHOP.TO`) and repeated tickers.
 
 The first K-line run (2026-12-05, 181 tickers) is in git history (commit `3b2b0c7`). It failed the gate on all three horizons: validation picked epoch 0, so its up/down odds equalled the normal odds (test AUC 0.49–0.50). Its likely range (79–81% test coverage) and volatility forecast passed. The normal odds themselves were not well calibrated on 2022+ for 1 month and 3 months (ECE 0.053 and 0.079).
 
@@ -54,7 +54,7 @@ CI: `.github/workflows/ci.yml` runs the checks, the unit/API tests and the brows
 
 ```bash
 cd web && npm ci && npm run build && cd ..
-PRICE_PROVIDER=tiingo TIINGO_API_KEY=... TRUST_PROXY=1 \
+TRUST_PROXY=1 \
   .venv/bin/uvicorn api.main:app --host 0.0.0.0 --port 8000
 ```
 
@@ -62,20 +62,18 @@ FastAPI serves the built site from `web/dist` and the API under `/api`.
 
 | Variable | Purpose |
 | --- | --- |
-| `PRICE_PROVIDER` | `yfinance` (default; development and personal use only) or `tiingo` (licensed; needed for a public site) |
-| `TIINGO_API_KEY` | Required with `tiingo` |
 | `RATE_LIMIT_PER_MIN` | Per-IP limit on `/api/*` (default 60). In-memory, so it applies per worker process |
 | `TRUST_PROXY` | `1` to take the client IP from `X-Forwarded-For` when behind a reverse proxy |
 | `ALLOWED_ORIGINS` | Comma-separated CORS origins, only needed if the site and API are on different origins |
 | `VITE_API_BASE` | Frontend build only: origin of the API when the site is hosted elsewhere (GitHub Pages). Empty means same origin |
 
-**Data licensing:** Yahoo's terms don't allow redistributing its data on a public website. Use a provider whose plan covers display to the public (Tiingo is wired in, and `api/providers.py` shows how to add another) before launching.
+**Data licensing:** the site uses Yahoo Finance through yfinance, an unofficial library, as a personal, non-commercial project. A commercial or larger public service would need a provider whose plan covers public display (`api/providers.py` shows how to add one). Yahoo can also throttle requests from cloud servers; the API then returns a 502 with a plain message.
 
 ### Host it: GitHub Pages + Render
 
 The site (static files) goes on GitHub Pages and the API on Render, because Pages cannot run Python.
 
-1. **API on Render.** In Render, choose New → Blueprint and select this repository; it reads [render.yaml](render.yaml). Enter `TIINGO_API_KEY` and set `ALLOWED_ORIGINS` to the Pages origin (`https://<github-user>.github.io`, no path). Check that `https://<service>.onrender.com/api/health` returns `{"ok":true,"provider":"tiingo"}`.
+1. **API on Render.** In Render, choose New → Blueprint and select this repository; it reads [render.yaml](render.yaml). Set `ALLOWED_ORIGINS` to the Pages origin (`https://<github-user>.github.io`, no path). Check that `https://<service>.onrender.com/api/health` returns `{"ok":true,"provider":"yfinance"}`.
 2. **Site on GitHub Pages.** In the repository settings, set Pages → Source to "GitHub Actions" (done for this repository), and add a repository variable `API_BASE` (Settings → Secrets and variables → Actions → Variables) with the Render origin, e.g. `https://<service>.onrender.com`.
 3. Push to `main` (or run the "Deploy site to GitHub Pages" workflow). The site is then at `https://<github-user>.github.io/<repository>/`; for this repository that is <https://chaolin99.github.io/market-forecasting-lab/>.
 
@@ -88,7 +86,7 @@ docker build -t candle-compass-api .
 docker run --rm -p 8000:8000 -e ALLOWED_ORIGINS=http://localhost:5173 candle-compass-api
 ```
 
-It uses yfinance unless you pass `-e PRICE_PROVIDER=tiingo -e TIINGO_API_KEY=...`. The image includes the committed model in `saved_models/kline/`.
+It uses Yahoo prices like the site. The image includes the committed model in `saved_models/kline/`.
 
 To check a Pages-style build locally, build with `VITE_API_BASE=http://127.0.0.1:8000 npx vite build --base /market-forecasting-lab/` in `web/`, run the API with `ALLOWED_ORIGINS=http://localhost:4173`, and serve the build from a folder named `market-forecasting-lab` on port 4173. This repository sits in OneDrive, which sometimes renames `web/dist/assets` to `assets 2` after a rebuild; if a local build shows a blank page, rename it back. Builds on GitHub are not affected.
 
@@ -154,14 +152,14 @@ python -m kline_model.sweep results/kline_sweep   # compare sweep settings by va
 4. Full run: `sbatch scripts/sbatch_kline.sh` plus the winning flags, e.g. `sbatch scripts/sbatch_kline.sh --optimizer muon`. It writes `saved_models/kline/` (model.onnx, model.pt, meta.json, report.md) only after the export is checked.
 5. Read `saved_models/kline/report.md` and copy `saved_models/kline/` back to your machine. The API loads it automatically (or from `KLINE_MODEL_DIR`) and runs it with onnxruntime, with no PyTorch on the web server. To put it on the site, commit `model.onnx`, `meta.json` and `report.md` in `saved_models/kline/` (the commit check allows only that `model.onnx` and refuses `model.pt`, a pickle); Render rebuilds the API from `main`.
 
-**Training without the cluster.** Running the site needs no training: the committed model, Tiingo prices and FRED series are all it uses. To retrain later on a Mac (CPU or Apple GPU), drop the CUDA-only flags:
+**Training without the cluster.** Running the site needs no training: the committed model, Yahoo prices and FRED series are all it uses. To retrain later on a Mac (CPU or Apple GPU), drop the CUDA-only flags:
 
 ```bash
 python -m kline_model.data --refresh        # update data/universe/ (needs internet)
 python -m kline_model.train --d-model 96 --batch-size 1024 --out /tmp/kline_full   # then compare its report.md with the committed one
 ```
 
-These are the committed run's settings except BF16 and GPU-resident data, which need CUDA, so a Mac run will differ slightly in its numbers. The committed model was trained on Yahoo prices (the cache `kline_model.data` builds) while the site serves Tiingo prices; the inputs are scale-free, but its test results describe Yahoo data. `meta.json` → `training` records the chosen epoch, every epoch's validation loss and the torch version (from the next run on; the committed model predates it). Copy the folder into `saved_models/kline/` only if you mean to serve it. The cluster full run took under 2 minutes on one A100; a full-size run on a Mac has not been timed.
+These are the committed run's settings except BF16 and GPU-resident data, which need CUDA, so a Mac run will differ slightly in its numbers. The committed model was trained and tested on Yahoo prices (the cache `kline_model.data` builds), the same source the site serves. `meta.json` → `training` records the chosen epoch, every epoch's validation loss and the torch version (from the next run on; the committed model predates it). Copy the folder into `saved_models/kline/` only if you mean to serve it. The cluster full run took under 2 minutes on one A100. On an M4 Mac (16 GB), a 40-ticker run of 3 epochs (`--limit 40 --epochs 3 --epoch-samples 60000`) took 103 seconds with a 6.3 GB peak; a full-size run has not been timed.
 
 Read `saved_models/kline/report.md` before trusting anything (the committed one is from the 2026-12-06 cluster run: the up/down and beat odds failed the gate on both horizons, so the site shows the normal odds; the likely range and the volatility forecast passed). It lists, per horizon:
 
@@ -171,7 +169,7 @@ Read `saved_models/kline/report.md` before trusting anything (the committed one 
 
 **Known limits:**
 
-- The universe is today's survivors, which biases the model toward "up". With Tiingo you can add delisted tickers.
+- The universe is today's survivors, which biases the model toward "up". Yahoo has no prices for delisted tickers, so this needs another data source.
 - Nearby test samples overlap (3-month outcomes and stocks on the same day move together), which is why the gate resamples whole months.
 
 ---
