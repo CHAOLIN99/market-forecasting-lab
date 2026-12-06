@@ -408,3 +408,14 @@ def test_vix_channel_reads_the_previous_day():
     yesterday = dict(ctx, VIX=ctx["VIX"].copy())
     yesterday["VIX"].iloc[t - 1] *= 3
     assert F.build_features(df, m, yesterday).channels[t, vix] != pytest.approx(base)
+
+
+def test_normal_odds_prior_and_baseline_share_one_clip():
+    # The model's prior and the normal-odds baseline it is scored against must clip extreme rates the same way.
+    import torch
+
+    from kline_model.model import KLineNet
+
+    extreme = torch.tensor([-0.5, 0.5])  # centered rates of 0% and 100%
+    prior = KLineNet._prior(extreme).numpy()
+    np.testing.assert_allclose(prior, E.logit(np.array([E.NORMAL_CLIP, 1 - E.NORMAL_CLIP])), rtol=1e-5)

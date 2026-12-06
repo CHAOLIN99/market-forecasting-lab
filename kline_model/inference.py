@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 
 from kline_model import features as F
+from kline_model.evaluate import NORMAL_CLIP
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DIR = ROOT / "saved_models" / "kline"
@@ -118,7 +119,7 @@ class Forecaster:
             res = ev["horizons"].get(key, {})
             cal = ev["calibration"][key]
             normal = float(s[1 + j] + 0.5)
-            prior = _logit(min(max(normal, 0.02), 0.98))
+            prior = _logit(min(max(normal, NORMAL_CLIP), 1 - NORMAL_CLIP))
             a = float(cal["adjustment_scale"])
             p_up = _sigmoid(prior + a * (float(up_logit[0, j]) - prior))
             k = float(cal["range_scale"])

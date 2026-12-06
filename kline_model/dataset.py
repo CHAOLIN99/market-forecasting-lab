@@ -177,7 +177,7 @@ def fit_shrink_weights(pool: Pool, rows: np.ndarray) -> np.ndarray:
         if m.sum() < F.MIN_BASE_SAMPLES:
             raise ValueError(f"too few validation outcomes to fit the {F.RATES[k]} weight")
         own, pooled = pool.own[rows][m, k], pool.pooled[rows][m, k]
-        losses = [E.log_loss(np.clip(F.shrink(own, pooled, w), 0.01, 0.99), y[m]) for w in SHRINK_GRID]
+        losses = [E.log_loss(np.clip(F.shrink(own, pooled, w), E.NORMAL_CLIP, 1 - E.NORMAL_CLIP), y[m]) for w in SHRINK_GRID]
         out[k] = float(SHRINK_GRID[int(np.argmin(losses))])
     return out
 

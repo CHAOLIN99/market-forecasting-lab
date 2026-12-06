@@ -95,7 +95,7 @@ def screen_one(x: np.ndarray, pool: D.Pool, labels: np.ndarray, col: int, tr: np
         return np.clip((x[r] - mu) / sd, -CLIP_Z, CLIP_Z)[:, None]
 
     def offset(r: np.ndarray) -> np.ndarray:
-        return E.logit(np.clip(pool.scalars[r, col] + 0.5, 0.01, 0.99))
+        return E.logit(np.clip(pool.scalars[r, col] + 0.5, E.NORMAL_CLIP, 1 - E.NORMAL_CLIP))
 
     w = fit_offset_logistic(z(rows["train"]), offset(rows["train"]), labels[rows["train"]])
     v = rows["val"]
@@ -130,7 +130,7 @@ def joint_check(names: List[str], X: pd.DataFrame, pool: D.Pool, labels: np.ndar
     ok_va = va[np.isfinite(cols[va]).all(1) & np.isfinite(labels[va])]
     mu, sd = cols[ok_tr].mean(0), cols[ok_tr].std(0)
     Z = np.clip((cols - mu) / sd, -CLIP_Z, CLIP_Z)
-    off = E.logit(np.clip(pool.scalars[:, col] + 0.5, 0.01, 0.99))
+    off = E.logit(np.clip(pool.scalars[:, col] + 0.5, E.NORMAL_CLIP, 1 - E.NORMAL_CLIP))
 
     def val_loss(keep: List[int]) -> float:
         if not keep:  # no inputs left: the normal odds alone
