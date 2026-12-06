@@ -54,6 +54,7 @@ def test_lets_ordinary_code_through(path, lines):
 
 
 def test_blocks_secret_and_model_files():
-    for path in (".env", "api/.env.local", "certs/site.pem", "saved_models/kline/model.onnx", "saved_models/x.pkl"):
+    for path in (".env", "api/.env.local", "certs/site.pem", "saved_models/kline/model.pt",
+                 "saved_models/kline_trial/model.onnx", "web/saved_models/kline/model.onnx", "saved_models/x.pkl"):
         assert check_diff.check({}, [path]), path
-    assert check_diff.check({}, ["api/main.py", "web/src/env.ts"]) == []
+    assert check_diff.check({}, ["api/main.py", "web/src/env.ts", "saved_models/kline/model.onnx"]) == []

@@ -16,6 +16,7 @@ RUN grep -v '^pytest' api/requirements.txt > /tmp/requirements.txt \
 
 COPY --chown=user api ./api
 COPY --chown=user kline_model ./kline_model
+COPY --chown=user saved_models/kline/model.onnx saved_models/kline/meta.json ./saved_models/kline/
 
 EXPOSE 8000
 CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]

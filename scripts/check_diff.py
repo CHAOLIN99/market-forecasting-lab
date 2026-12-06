@@ -21,6 +21,9 @@ CODE_EXT = {".py", ".ts", ".tsx", ".js", ".sh"}
 SCAN_EXT = CODE_EXT | {".css", ".html", ".yml", ".yaml", ".toml", ".json", ".md", ".txt", ".cfg"}
 
 FORBIDDEN_FILE = re.compile(r"(^|/)\.env(\.|$)|\.(pem|key|p12|pfx)$|(^|/)id_(rsa|ed25519)|\.(pkl|pt|onnx|joblib|ckpt)$")
+# The served K-line model is the one artifact kept in git: Render builds the API from the repository.
+# ONNX is a graph that onnxruntime reads as data; pickled formats (.pt, .pkl) can run code when loaded.
+SERVED_MODEL = "saved_models/kline/model.onnx"
 SECRET = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----"
     r"|\b(AKIA|ASIA)[0-9A-Z]{16}\b"
@@ -80,7 +83,7 @@ def comment_text(path: str, line: str) -> str | None:
 def check(changes: Dict[str, List[Tuple[int, str]]], new_files: List[str]) -> List[str]:
     found: List[str] = []
     for path in new_files:
-        if FORBIDDEN_FILE.search(path):
+        if FORBIDDEN_FILE.search(path) and path != SERVED_MODEL:
             found.append(f"{path}: secret or model artifact file; keep it out of git")
     for path, lines in changes.items():
         ext = Path(path).suffix

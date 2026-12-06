@@ -1,0 +1,120 @@
+{
+ "created": "2026-12-06T00:06:03+00:00",
+ "feature_version": 4,
+ "tickers": [
+  "A",
+  "ACN",
+  "ALL",
+  "ALLE",
+  "AME",
+  "APTV",
+  "BAC",
+  "CDNS",
+  "DLR",
+  "DOW",
+  "EMR",
+  "FIX",
+  "GLW",
+  "HON",
+  "HUM",
+  "IDXX",
+  "IEF",
+  "IEX",
+  "INCY",
+  "IVE",
+  "KLAC",
+  "LIN",
+  "NTRS",
+  "NVDA",
+  "NXPI",
+  "OMC",
+  "PCAR",
+  "PSA",
+  "SLB",
+  "SO",
+  "TMUS",
+  "TSLA",
+  "UNH",
+  "VRSN",
+  "VTI",
+  "WDAY",
+  "XLP",
+  "XLV",
+  "YUM"
+ ],
+ "windows": {
+  "train": 110549,
+  "val": 35105
+ },
+ "normal_odds_weights": {
+  "normal_1m": 0.58,
+  "normal_3m": 0.76,
+  "beat_normal_1m": 0.58,
+  "beat_normal_3m": 0.51
+ },
+ "best_epoch": 0,
+ "best_val_log_loss": 0.6709196120500565,
+ "normal_odds_val_log_loss": 0.6709196120500565,
+ "epochs": [
+  {
+   "epoch": 0,
+   "val_log_loss": 0.6709196120500565,
+   "val_range_vol_loss": 0.23220715522766114
+  },
+  {
+   "epoch": 1,
+   "train_loss": 1.469278366185331,
+   "val_log_loss": 0.6722249239683151,
+   "val_range_vol_loss": 0.19141404926776887,
+   "seconds": 3.7
+  },
+  {
+   "epoch": 2,
+   "train_loss": 1.4350724172990716,
+   "val_log_loss": 0.6749972701072693,
+   "val_range_vol_loss": 0.19629111886024475,
+   "seconds": 3.1
+  },
+  {
+   "epoch": 3,
+   "train_loss": 1.3878482283781917,
+   "val_log_loss": 0.7053100913763046,
+   "val_range_vol_loss": 0.2027970641851425,
+   "seconds": 3.1
+  },
+  {
+   "epoch": 4,
+   "train_loss": 1.3477371619964487,
+   "val_log_loss": 0.7481408566236496,
+   "val_range_vol_loss": 0.21826944053173064,
+   "seconds": 3.1
+  }
+ ],
+ "config": {
+  "universe": "kline_model/universe.txt",
+  "limit": 0,
+  "sample": 40,
+  "train_end": "2017-12-31",
+  "val_end": "2021-12-31",
+  "epochs": 12,
+  "patience": 4,
+  "epoch_samples": 400000,
+  "val_samples": 200000,
+  "baseline_samples": 300000,
+  "batch_size": 1024,
+  "lr": 0.0003,
+  "weight_decay": 0.01,
+  "d_model": 64,
+  "layers": 2,
+  "heads": 4,
+  "dropout": 0.2,
+  "w_quantile": 0.5,
+  "w_vol": 0.2,
+  "seed": 7,
+  "optimizer": "muon",
+  "gpu_data": true,
+  "bf16": true,
+  "validate_only": true,
+  "out": "results/kline_sweep/muon"
+ }
+}

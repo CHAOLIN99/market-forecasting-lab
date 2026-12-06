@@ -74,3 +74,13 @@ def test_validate_only_writes_validation_scores_without_test_metrics(tmp_path):
     assert got["best_epoch"] == history["best_epoch"]
     assert got["best_val_log_loss"] == got["epochs"][got["best_epoch"]]["val_log_loss"]
     assert "test" not in got["windows"] and "evaluation" not in got
+
+
+def test_run_config_writes_repo_paths_relative(tmp_path):
+    # meta.json is committed and public, so it must not record the training machine's home directory.
+    args = argparse.Namespace(universe=T.ROOT / "kline_model" / "universe.txt", out=tmp_path / "run", lr=3e-4)
+    cfg = T.run_config(args)
+    assert cfg["universe"] == "kline_model/universe.txt"
+    assert cfg["out"] == str(tmp_path / "run")
+    assert cfg["lr"] == 3e-4
+    json.dumps(cfg)

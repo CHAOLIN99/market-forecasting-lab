@@ -1,0 +1,120 @@
+{
+ "created": "2026-12-06T00:05:34+00:00",
+ "feature_version": 4,
+ "tickers": [
+  "A",
+  "ACN",
+  "ALL",
+  "ALLE",
+  "AME",
+  "APTV",
+  "BAC",
+  "CDNS",
+  "DLR",
+  "DOW",
+  "EMR",
+  "FIX",
+  "GLW",
+  "HON",
+  "HUM",
+  "IDXX",
+  "IEF",
+  "IEX",
+  "INCY",
+  "IVE",
+  "KLAC",
+  "LIN",
+  "NTRS",
+  "NVDA",
+  "NXPI",
+  "OMC",
+  "PCAR",
+  "PSA",
+  "SLB",
+  "SO",
+  "TMUS",
+  "TSLA",
+  "UNH",
+  "VRSN",
+  "VTI",
+  "WDAY",
+  "XLP",
+  "XLV",
+  "YUM"
+ ],
+ "windows": {
+  "train": 110549,
+  "val": 35105
+ },
+ "normal_odds_weights": {
+  "normal_1m": 0.58,
+  "normal_3m": 0.76,
+  "beat_normal_1m": 0.58,
+  "beat_normal_3m": 0.51
+ },
+ "best_epoch": 0,
+ "best_val_log_loss": 0.6709196120500565,
+ "normal_odds_val_log_loss": 0.6709196120500565,
+ "epochs": [
+  {
+   "epoch": 0,
+   "val_log_loss": 0.6709196120500565,
+   "val_range_vol_loss": 0.23220715522766114
+  },
+  {
+   "epoch": 1,
+   "train_loss": 1.4604172874123955,
+   "val_log_loss": 0.6720557510852814,
+   "val_range_vol_loss": 0.1927468329668045,
+   "seconds": 3.3
+  },
+  {
+   "epoch": 2,
+   "train_loss": 1.3982714980142188,
+   "val_log_loss": 0.7053198218345642,
+   "val_range_vol_loss": 0.2097803294658661,
+   "seconds": 2.7
+  },
+  {
+   "epoch": 3,
+   "train_loss": 1.344353510274127,
+   "val_log_loss": 0.7312277555465698,
+   "val_range_vol_loss": 0.2112075537443161,
+   "seconds": 2.7
+  },
+  {
+   "epoch": 4,
+   "train_loss": 1.292557308849175,
+   "val_log_loss": 0.7698395699262619,
+   "val_range_vol_loss": 0.21715819835662842,
+   "seconds": 2.7
+  }
+ ],
+ "config": {
+  "universe": "kline_model/universe.txt",
+  "limit": 0,
+  "sample": 40,
+  "train_end": "2017-12-31",
+  "val_end": "2021-12-31",
+  "epochs": 12,
+  "patience": 4,
+  "epoch_samples": 400000,
+  "val_samples": 200000,
+  "baseline_samples": 300000,
+  "batch_size": 1024,
+  "lr": 0.0003,
+  "weight_decay": 0.01,
+  "d_model": 64,
+  "layers": 2,
+  "heads": 4,
+  "dropout": 0.2,
+  "w_quantile": 0.5,
+  "w_vol": 0.2,
+  "seed": 7,
+  "optimizer": "adamw",
+  "gpu_data": true,
+  "bf16": true,
+  "validate_only": true,
+  "out": "results/kline_sweep/base"
+ }
+}
