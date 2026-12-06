@@ -378,5 +378,11 @@ step up to the point where cluster training can start; each step was merged only
    is a reference, not gated or served, and the test period has now been seen, so choosing it
    from these numbers would be tuning on test.
 
+   **Mac retrain (2026-12-06), now served.** Same data and settings without BF16 or GPU-resident
+   data, with the training rules fixed that day (one normal-odds clip, epoch chosen on up/down only,
+   the stricter volatility gate). Validation again picked epoch 0, so the up/down and beat rows above
+   are unchanged. Range coverage 76.8% / 78.2%; volatility MAE 0.253 vs 0.283 / 0.279 with block win
+   share 1.00 against each baseline (3-month blocks): both pass.
+
 The cluster account ends about 2026-12-30 and will not be renewed; the model is committed in
 `saved_models/kline/` so the site does not depend on it.
