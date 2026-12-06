@@ -381,8 +381,12 @@ step up to the point where cluster training can start; each step was merged only
    **Mac retrain (2026-12-06), now served.** Same data and settings without BF16 or GPU-resident
    data, with the training rules fixed that day (one normal-odds clip, epoch chosen on up/down only,
    the stricter volatility gate). Validation again picked epoch 0, so the up/down and beat rows above
-   are unchanged. Range coverage 76.8% / 78.2%; volatility MAE 0.253 vs 0.283 / 0.279 with block win
-   share 1.00 against each baseline (3-month blocks): both pass.
+   are unchanged. Volatility MAE 0.253 vs 0.283 / 0.279 with block win share 1.00 against each
+   baseline (3-month blocks): it passes. The likely range stored with this network was recalibrated
+   without retraining: on validation only, five volatility groups each get a lower scale and an upper
+   scale, so each tail holds about 10% of that group's validation outcomes. Test coverage of that
+   band, checked once (2022+ had already been seen), is 77.5% (1 month) and 78.5% (3 months)
+   (`saved_models/kline/report.md`): inside 74–86%, so the range is shown.
 
 The cluster account ends about 2026-12-30 and will not be renewed; the model is committed in
 `saved_models/kline/` so the site does not depend on it.

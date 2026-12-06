@@ -112,7 +112,7 @@ Analyses are cached for 15 minutes per ticker.
 `kline_model/` trains one model on many stocks and funds (`kline_model/universe.txt`: 498 S&P 500 stocks, which include all 30 Dow stocks, and 25 ETFs; bond and commodity ETFs marked `train-only` get no model odds on the site). For 1 month and 3 months ahead it gives:
 
 - **Up % and Down %**, which always add to 100%, calibrated so that "60%" means about 60% of such cases went up;
-- a **likely range** (10th–90th percentile return), scaled so 8 in 10 outcomes fall inside it;
+- a **likely range** (10th–90th percentile return). The low side and the high side are scaled separately in each of five volatility groups, fitted on validation, so about 1 in 10 validation outcomes falls outside each side in every group;
 - **next-month volatility** (how bumpy the next month is likely to be);
 - **odds of beating the S&P 500**, trained and gated the same way but not shown on the site until it is rebuilt with delisted tickers (`docs/kline_data_plan.md`, decision 9).
 
@@ -122,7 +122,7 @@ Analyses are cached for 15 minutes per ticker.
 
 **Splits** (`kline_model/dataset.py`): train through 2017, validation 2018–2021 (early stopping and calibration), test 2022–today, used once. A sample belongs to a period only if its 3-month outcome also finishes inside that period.
 
-**Calibration** (`kline_model/evaluate.py`): `p = sigmoid(prior + a·(model − prior))`. Only the strength `a` is fitted, on validation. With no intercept, the validation years' market mood can't leak into the odds, and a model without signal falls back to the normal odds (`a → 0`).
+**Calibration** (`kline_model/evaluate.py`): `p = sigmoid(prior + a·(model − prior))`. Only the strength `a` is fitted, on validation. With no intercept, the validation years' market mood can't leak into the odds, and a model without signal falls back to the normal odds (`a → 0`). The likely range is calibrated there too, and only there: stocks are split into five groups by the 20/40/60/80% points of log volatility, and each group gets its own lower and upper scale (`calibration[h]["range"]`). One scale for every stock left quiet names too narrow and volatile names too wide.
 
 **Honesty gate** (computed on the served tickers only): for each horizon and outcome, the site shows the model's odds only if, on the test period, all four checks pass:
 
@@ -161,7 +161,7 @@ python -m kline_model.train --d-model 96 --batch-size 1024 --out /tmp/kline_full
 
 These are the committed run's settings except BF16 and GPU-resident data, which need CUDA, so a Mac run will differ slightly in its numbers. The committed model was trained and tested on Yahoo prices (the cache `kline_model.data` builds), the same source the site serves. `meta.json` → `training` records the chosen epoch, every epoch's validation loss and the torch version (the committed Mac model has it). Copy the folder into `saved_models/kline/` only if you mean to serve it. The cluster full run took under 2 minutes on one A100. On an M4 Mac (16 GB), the full run above took 26 minutes (about 5 minutes per epoch on the Apple GPU, early stop after 4 epochs) with a 6.4 GB peak. The data cache's last day sets the pooled rate's date, so retrain with refreshed data before that date is a year old.
 
-Read `saved_models/kline/report.md` before trusting anything (the committed one is from the 2026-12-06 Mac run: the up/down and beat odds failed the gate on both horizons, so the site shows the normal odds; the likely range and the volatility forecast passed). It lists, per horizon:
+Read `saved_models/kline/report.md` before trusting anything (the committed one is from the 2026-12-06 Mac run: the up/down and beat odds failed the gate on both horizons, so the site shows the normal odds; the likely range covered 77.5% of 1-month test outcomes and 78.5% of 3-month ones, and the volatility forecast passed). It lists, per horizon:
 
 - the test Brier and log loss next to the normal odds and a logistic-regression baseline
 - the calibration table ("when the model said 55–60%, X% went up")

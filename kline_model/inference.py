@@ -18,6 +18,7 @@ from typing import Any, Dict, Optional
 import numpy as np
 import pandas as pd
 
+from kline_model import evaluate as E
 from kline_model import features as F
 from kline_model.bootstrap import NORMAL_CLIP
 
@@ -41,6 +42,21 @@ def _logit(p: float) -> float:
     return math.log(p / (1 - p))
 
 
+def _range_bands_ok(bands: Any) -> bool:
+    """calibration[h]["range"] is four log-sigma edges and five lower and upper scales, all finite."""
+    if not isinstance(bands, dict):
+        return False
+    edges, lower, upper = bands.get("sigma_edges"), bands.get("lower"), bands.get("upper")
+    if not (isinstance(edges, list) and isinstance(lower, list) and isinstance(upper, list)):
+        return False
+    if (len(edges), len(lower), len(upper)) != (4, 5, 5):
+        return False
+    try:
+        return all(math.isfinite(float(v)) for v in (*edges, *lower, *upper))
+    except (TypeError, ValueError):
+        return False
+
+
 class Forecaster:
     """
     Runs the model only for the served tickers it was trained and tested on (meta["data"]["served"]):
@@ -62,8 +78,10 @@ class Forecaster:
         ev = self.meta["evaluation"]
         for key in F.HORIZONS:
             cal = ev["calibration"][key]
-            if not all(math.isfinite(float(cal[k])) for k in ("adjustment_scale", "range_scale")):
+            if not math.isfinite(float(cal["adjustment_scale"])):
                 raise RuntimeError(f"meta.json has no valid calibration for {key}; retrain it")
+            if not _range_bands_ok(cal.get("range")):
+                raise RuntimeError(f"meta.json has no valid range calibration for {key}; retrain it")
         no = self.meta["normal_odds"]
         self.shrink_w = np.array([float(no["weights"][k]) for k in F.RATES])
         self.pooled = np.array([float(no["latest"][k]) for k in F.RATES])
@@ -130,9 +148,8 @@ class Forecaster:
             prior = _logit(min(max(normal, NORMAL_CLIP), 1 - NORMAL_CLIP))
             a = float(cal["adjustment_scale"])
             p_up = _sigmoid(prior + a * (float(up_logit[0, j]) - prior))
-            k = float(cal["range_scale"])
             lo, mid, hi = (float(v) for v in quant[0, j])
-            lo, hi = mid - k * (mid - lo), mid + k * (hi - mid)
+            lo, hi = (float(v) for v in E.apply_range_bands(lo, mid, hi, float(s[0]), cal["range"]))
             scale = sigma_d * math.sqrt(h)
             p10, p50, p90 = (round(math.expm1(z * scale), 4) for z in (lo, mid, hi))
             gate = res.get("gate", {})

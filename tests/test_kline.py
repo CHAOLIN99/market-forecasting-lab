@@ -201,11 +201,21 @@ def test_gate_requires_every_check():
     assert not E.gate({**good, "log_loss": 0.69}, normal, {"win_share": 0.99})["passed"]
 
 
-def test_range_scale_hits_target_coverage():
+def test_range_bands_hit_each_volatility_group():
+    # Two groups with different true spreads. One scale cannot put 10% in each tail of both.
     rng = np.random.default_rng(1)
-    y = rng.normal(size=50000)
-    k = E.fit_range_scale(np.full_like(y, -1.0), np.zeros_like(y), np.full_like(y, 1.0), y)
-    assert np.mean(np.abs(y) <= k) == pytest.approx(0.8, abs=0.01)
+    n = 20000
+    log_sigma = np.concatenate([np.full(n, -1.0), np.full(n, 1.0)])
+    y = np.concatenate([rng.normal(0, 0.4, n), rng.normal(0, 2.5, n)])
+    lo, mid, hi = np.full(2 * n, -1.0), np.zeros(2 * n), np.full(2 * n, 1.0)
+    bands = E.fit_range_bands(lo, mid, hi, y, log_sigma, groups=2)
+    lo_b, hi_b = E.apply_range_bands(lo, mid, hi, log_sigma, bands)
+    group = np.searchsorted(np.asarray(bands["sigma_edges"]), log_sigma)
+    for g in (0, 1):
+        sel = group == g
+        assert np.mean(y[sel] < lo_b[sel]) == pytest.approx(0.10, abs=0.01)
+        assert np.mean(y[sel] > hi_b[sel]) == pytest.approx(0.10, abs=0.01)
+    assert bands["lower"][0] < 1.0 < bands["lower"][1]
 
 
 def test_export_and_serve_roundtrip(tmp_path, monkeypatch):
@@ -238,7 +248,10 @@ def test_export_and_serve_roundtrip(tmp_path, monkeypatch):
             # 1m passed, 3m was never tested
             "horizons": {"1m": hz, "3m": untested},
             "beat": {"1m": hz, "3m": hz},
-            "calibration": {k: {"adjustment_scale": 1.0, "beat_adjustment_scale": 1.0, "range_scale": 1.0}
+            "calibration": {k: {"adjustment_scale": 1.0, "beat_adjustment_scale": 1.0,
+                                "range": {"sigma_edges": [-1.0, -0.5, 0.0, 0.5],
+                                          "lower": [1.0, 1.0, 1.0, 1.0, 1.0],
+                                          "upper": [1.0, 1.0, 1.0, 1.0, 1.0]}}
                             for k in F.HORIZONS},
             "volatility": {"mae_model": 0.2, "mae_no_change": 0.3},
         },
@@ -291,6 +304,13 @@ def test_export_and_serve_roundtrip(tmp_path, monkeypatch):
     (tmp_path / "meta.json").write_text(json.dumps(meta))
     h1 = inference.Forecaster(tmp_path).forecast(synthetic(n), m, ctx)["horizons"]["1m"]
     assert not h1["passed"] and h1["prob_up"] is None and h1["prob_down"] is None
+
+    # a meta that still has only the single range_scale factor is refused, with no fallback
+    meta["evaluation"]["calibration"] = {
+        k: {"adjustment_scale": 1.0, "beat_adjustment_scale": 1.0, "range_scale": 1.0} for k in F.HORIZONS}
+    (tmp_path / "meta.json").write_text(json.dumps(meta))
+    with pytest.raises(RuntimeError, match="retrain it"):
+        inference.Forecaster(tmp_path)
 
 
 def test_block_bootstrap_resists_autocorrelated_noise():
