@@ -351,7 +351,7 @@ None of these are committed at the moment (see [Status](#status)); a full `run_e
 | Calendar | `dow`, `month`, `is_month_end`, `is_quarter_end` |
 | Macro (FRED) | `FEDFUNDS`, `T10Y2Y`, `VIXCLS`, `UNRATE`, `DGS10`, `CPIAUCSL_yoy` |
 
-**No look-ahead:** rolling indicators are shifted one day. Monthly FRED series (fed funds, unemployment, CPI) are dated at the start of their reference month but published weeks later, so they are lagged 45 days to their approximate release date. Daily FRED series are used as of each trading day.
+**No look-ahead:** rolling indicators are shifted one day. Monthly FRED series (fed funds, unemployment, CPI) are dated at the start of their reference month but published weeks later, so they are lagged 45 days to their approximate release date. Daily FRED series (VIX, 10-year yield, 10-year minus 2-year spread) appear on FRED the next business day, so each is used from the business day after its date.
 
 ### Targets and metrics
 

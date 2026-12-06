@@ -59,7 +59,7 @@ def generate_report(*, results_dir: str | Path = RESULTS_DIR, out_path: str | Pa
         "- **Secondary**: 5-day direction (`cls_*`) is scored against the sign of each model's next-day "
         "forecast, using only information available on the forecast day.",
         "- **Macro features**: monthly FRED series (CPI, unemployment, fed funds) are lagged 45 days to "
-        "their approximate publication date; daily series are used as of each trading day.",
+        "their approximate publication date; daily series are lagged one business day, when FRED publishes them.",
         "- **Implementation note**: on Python 3.14+ the XGBoost wheel can segfault, so `XGBoost` is backed by "
         "`sklearn.ensemble.HistGradientBoostingRegressor` with comparable depth/iterations. Without the optional "
         "`pyearth` package, `MARS` is a plain Ridge regression (see `estimators` in each `meta_<ticker>.json`).",

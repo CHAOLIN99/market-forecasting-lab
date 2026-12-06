@@ -57,7 +57,7 @@ Environment: `PRICE_PROVIDER`, `TIINGO_API_KEY`, `KLINE_MODEL_DIR`, `ALLOWED_ORI
 - The training universe is today's surviving large caps (survivorship bias); the gate result applies only to that universe.
 - The committed model was trained and gated on Yahoo prices (`data/universe/_manifest.json`) but the site serves Tiingo prices. Rebuilding the cache from Tiingo before a retrain changes the training data and needs the owner's go-ahead.
 - The page shows one normal-odds figure (`api/main.py:_one_normal_odds`): the model's blend for covered stocks, else the whole-history rate. The similar-chart track record still scores against the stock's own past rate at each date; its text says so.
-- Research pipeline methodology issues still open (need approval): mixed log/simple returns in `sharpe_vs_bench`, forward-filled predictors, classification metrics scored on 1-day signs.
+- Research pipeline methodology issues still open (need approval): mixed log/simple returns in `sharpe_vs_bench`, forward-filled predictors, classification metrics scored on 1-day signs. Also open: the bootstrap CI on RMSE resamples days independently. The daily FRED lag was added 2026-12-06; research models saved before it were trained on unlagged inputs and must be retrained.
 
 ## 1. Non-negotiable principles
 
@@ -137,7 +137,7 @@ A model can execute successfully and still be invalid because of look-ahead bias
 - Never use future prices, future returns, future macro releases, or information unavailable at the prediction timestamp.
 - For every rolling indicator, join, resample, shift, or forward fill, specify which information is available at each timestamp. Verify with a small hand-checkable example.
 - Do not use backward fill to populate historical predictors from future observations.
-- Do not assume a macro observation was public on its reference date. Preserve the FRED release-lag logic; the README documents an approximate 45-day lag for monthly series. Changing it is a methodology change.
+- Do not assume a macro observation was public on its reference date. Preserve the FRED release-lag logic (`data_pipeline.load_fred_features`): monthly series 45 days, daily series one business day (approved 2026-12-06). Changing it is a methodology change.
 - Guard against leakage through global normalization, full-period statistics, target-derived features, post-test filtering, or preprocessing before the split.
 - If a feature's availability is uncertain, exclude it until its timing is verified.
 
