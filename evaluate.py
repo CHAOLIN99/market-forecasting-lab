@@ -22,7 +22,7 @@ from sklearn.metrics import (
     roc_auc_score,
 )
 
-from config import BOOTSTRAP_N, RANDOM_SEED, TRANSACTION_COST
+from config import BOOTSTRAP_BLOCK, BOOTSTRAP_N, RANDOM_SEED, TRANSACTION_COST
 
 
 def next_day_forecast(path: pd.Series, rows: pd.DatetimeIndex) -> np.ndarray:
@@ -69,15 +69,26 @@ def bootstrap_metric(
     stat_fn,
     n_boot: int = BOOTSTRAP_N,
     seed: int = RANDOM_SEED,
+    block: int = BOOTSTRAP_BLOCK,
 ) -> Tuple[float, float, float]:
+    """Mean and 95% interval of stat_fn over circular block resamples: runs of `block` consecutive
+    days (wrapping at the end), so errors that cluster in time are not treated as independent."""
     rng = np.random.default_rng(seed)
     n = len(y_true)
+    block = max(1, min(block, n))
+    offsets = np.arange(block)
     stats = []
     for _ in range(n_boot):
-        idx = rng.integers(0, n, size=n)
+        starts = rng.integers(0, n, size=-(-n // block))
+        idx = ((starts[:, None] + offsets) % n).ravel()[:n]
         stats.append(stat_fn(y_true[idx], y_pred[idx]))
     stats = np.array(stats, dtype=float)
     return float(np.nanmean(stats)), float(np.nanpercentile(stats, 2.5)), float(np.nanpercentile(stats, 97.5))
+
+
+def next_day_simple_returns(close: pd.Series, rows: pd.DatetimeIndex) -> np.ndarray:
+    """close[t+1] / close[t] - 1 for each row t, the same units and timing as strategy_returns_from_prices."""
+    return close.pct_change(fill_method=None).shift(-1).reindex(rows).to_numpy(dtype=float)
 
 
 def strategy_returns_from_prices(
@@ -121,10 +132,12 @@ def calmar_ratio(daily_rets: np.ndarray, equity: np.ndarray) -> float:
     return ann_ret / abs(mdd)
 
 
-def classification_5d(
+def classification_direction(
     y_true: np.ndarray,
     y_pred: np.ndarray,
 ) -> Dict[str, float]:
+    """Up/down scores. `y_true` is the sign of the next-day change; `y_pred` is the forecast next-day
+    return, thresholded at 0 for accuracy and used as the ranking score for AUC."""
     y_true = np.asarray(y_true).ravel()
     y_pred = np.asarray(y_pred).ravel()
     mask = np.isfinite(y_true) & np.isfinite(y_pred)
@@ -215,7 +228,7 @@ def full_metrics_block(
         m["icir"] = float("nan")
 
     if y_class_true is not None and y_class_pred is not None:
-        cls = classification_5d(y_class_true, y_class_pred)
+        cls = classification_direction(y_class_true, y_class_pred)
         m.update({f"cls_{k}": v for k, v in cls.items()})
     else:
         for k in ("acc", "precision", "recall", "f1", "auc"):

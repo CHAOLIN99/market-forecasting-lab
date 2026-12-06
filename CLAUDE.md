@@ -57,7 +57,7 @@ Environment: `PRICE_PROVIDER`, `TIINGO_API_KEY`, `KLINE_MODEL_DIR`, `ALLOWED_ORI
 - The training universe is today's surviving large caps (survivorship bias); the gate result applies only to that universe.
 - The committed model was trained and gated on Yahoo prices (`data/universe/_manifest.json`) but the site serves Tiingo prices. Rebuilding the cache from Tiingo before a retrain changes the training data and needs the owner's go-ahead.
 - The page shows one normal-odds figure (`api/main.py:_one_normal_odds`): the model's blend for covered stocks, else the whole-history rate. The similar-chart track record still scores against the stock's own past rate at each date; its text says so.
-- Research pipeline methodology issues still open (need approval): mixed log/simple returns in `sharpe_vs_bench`, forward-filled predictors, classification metrics scored on 1-day signs. Also open: the bootstrap CI on RMSE resamples days independently. The daily FRED lag was added 2026-12-06; research models saved before it were trained on unlagged inputs and must be retrained.
+- Research pipeline methodology fixed 2026-12-06 (owner-approved): daily FRED lag; simple benchmark returns in `sharpe_vs_bench`; no forward fill of prices or technical features; `cls_*` scored against the next-day direction the forecast predicts; RMSE interval from a 21-day circular block bootstrap. Research results and models saved before these changes are stale until `run_experiment.py` is rerun.
 
 ## 1. Non-negotiable principles
 

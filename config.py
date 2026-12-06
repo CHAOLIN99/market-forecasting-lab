@@ -31,6 +31,8 @@ RANDOM_SEED = 42
 TRANSACTION_COST = 0.001
 N_SPLITS_CV = 5
 BOOTSTRAP_N = 200
+# Circular block bootstrap block length (trading days, about one month): daily errors cluster in time.
+BOOTSTRAP_BLOCK = 21
 
 RF_ESTIMATORS = 200
 SVR_MAX_ROWS = 2000

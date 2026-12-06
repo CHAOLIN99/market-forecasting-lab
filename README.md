@@ -356,8 +356,10 @@ None of these are committed at the moment (see [Status](#status)); a full `run_e
 ### Targets and metrics
 
 - **Regression target:** `y_reg = log(close[t+1] / close[t])`. Price forecasts are `close[t] · exp(prediction)`.
-- **Primary metric:** test RMSE / mean price, with a 95% bootstrap interval (200 resamples).
-- **Direction:** `dir_acc` is next-day sign agreement. `cls_*` scores the sign of each model's next-day forecast against the 5-day direction `sign(close[t+5] − close[t])`.
+- **Primary metric:** test RMSE / mean price, with a 95% circular block bootstrap interval (200 resamples of 21-trading-day blocks, `config.BOOTSTRAP_BLOCK`, seed `config.RANDOM_SEED`). Daily errors cluster in time, so days are not resampled one by one.
+- **Direction:** `dir_acc` is next-day sign agreement, skipping flat days. `cls_*` scores the same next-day forecast against `sign(close[t+1] − close[t])`: accuracy, precision, recall and F1 from its sign, AUC from the forecast return.
+- **Benchmark:** `sharpe_bench` and `sharpe_vs_bench` use simple next-day S&P 500 returns, the same units and timing as the strategy's simple returns.
+- **Missing data:** a day without a close is dropped, never filled. FRED values carry the last *published* value forward (causal); technical features are not forward-filled, so a row with a gap is dropped.
 - **Trading:** long when the forecast is above today's close, 0.1% cost per position change; reports annualized return, Sharpe, max drawdown, Calmar, and Sharpe of excess returns over the S&P 500 on the same day.
 
 ### Train / test splits

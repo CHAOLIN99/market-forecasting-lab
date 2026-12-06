@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from config import BOOTSTRAP_N, LOOKBACK, RESULTS_DIR, ROOT, TEST_START, TRAIN_END
+from config import BOOTSTRAP_BLOCK, BOOTSTRAP_N, LOOKBACK, RANDOM_SEED, RESULTS_DIR, ROOT, TEST_START, TRAIN_END
 
 REPORT_COLUMNS = [
     "model", "rmse_mean_train", "rmse_mean_test", "bootstrap_rmse_low", "bootstrap_rmse_high",
@@ -47,7 +47,8 @@ def generate_report(*, results_dir: str | Path = RESULTS_DIR, out_path: str | Pa
         "## Methodology\n",
         "- **Data**: Yahoo Finance (Adj Close via `auto_adjust=True`), FRED macro features for multivariate ML.",
         f"- **Split**: train through {TRAIN_END} (META from IPO window); test from {TEST_START} onward.",
-        f"- **Primary metric**: RMSE / mean(|Adj Close|) on the test window; bootstrap 95% CIs (n={BOOTSTRAP_N}).",
+        f"- **Primary metric**: RMSE / mean(|Adj Close|) on the test window; 95% CIs from a circular block bootstrap "
+        f"(n={BOOTSTRAP_N}, blocks of {BOOTSTRAP_BLOCK} trading days, seed {RANDOM_SEED}).",
         "- **Naive baseline**: tomorrow's close = today's close (persistence).",
         "- **Univariate baselines** (Buy & Hold, SMA cross, Holt-Winters, ARIMA, HMM): one price path forecast "
         "from the end of training and never updated with test data. Each test day is scored against the next "
@@ -56,8 +57,10 @@ def generate_report(*, results_dir: str | Path = RESULTS_DIR, out_path: str | Pa
         f"- **Deep learning**: RNN / LSTM / BiLSTM predict the next-day log return from a {LOOKBACK}-day window of the "
         "same scaled features as Tier 3, one step ahead from observed data; early stopping on a chronological "
         "validation set (last 15% of training) with best-weight restore.",
-        "- **Secondary**: 5-day direction (`cls_*`) is scored against the sign of each model's next-day "
-        "forecast, using only information available on the forecast day.",
+        "- **Secondary**: next-day direction (`cls_*`): accuracy, precision, recall and F1 of the sign of each "
+        "model's next-day forecast against the sign of the next-day change; AUC ranks days by the forecast return.",
+        "- **Benchmark**: `sharpe_bench` and `sharpe_vs_bench` use simple next-day S&P 500 returns, the same units "
+        "and timing as the strategy returns.",
         "- **Macro features**: monthly FRED series (CPI, unemployment, fed funds) are lagged 45 days to "
         "their approximate publication date; daily series are lagged one business day, when FRED publishes them.",
         "- **Implementation note**: on Python 3.14+ the XGBoost wheel can segfault, so `XGBoost` is backed by "
