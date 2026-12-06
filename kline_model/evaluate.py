@@ -14,11 +14,9 @@ Otherwise the site shows the normal odds and says the model did not earn its pla
 
 from __future__ import annotations
 
-from typing import Dict, List
+from typing import Dict, List, Sequence
 
 import numpy as np
-from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import roc_auc_score
 
 from kline_model.bootstrap import MIN_BOOT_WIN
 
@@ -94,14 +92,38 @@ class AdjustmentScale:
         return sigmoid(prior + self.a * (z - prior))
 
 
-def fit_range_scale(lo: np.ndarray, mid: np.ndarray, hi: np.ndarray, y: np.ndarray, target: float = 0.8) -> float:
-    """Factor k so that [mid - k*(mid-lo), mid + k*(hi-mid)] holds `target` of validation outcomes."""
-    a, b = 0.2, 5.0
-    for _ in range(40):
-        k = (a + b) / 2
-        cov = np.mean((y >= mid - k * (mid - lo)) & (y <= mid + k * (hi - mid)))
-        a, b = (k, b) if cov < target else (a, k)
-    return (a + b) / 2
+def fit_range_bands(lo: np.ndarray, mid: np.ndarray, hi: np.ndarray, y: np.ndarray, log_sigma: np.ndarray,
+                    groups: int = 5, tail: float = 0.10) -> Dict[str, List[float]]:
+    """Per volatility group and per side, the scale that puts `tail` of validation outcomes outside.
+
+    One scale for every stock leaves low-volatility names (index ETFs) too narrow and high-volatility
+    names too wide. Edges are the group quantiles of log_sigma; within a group the lower scale is the
+    (1 - tail) quantile of (mid - y) / (mid - lo), and the upper scale the same for (y - mid) / (hi - mid).
+    """
+    edges = np.quantile(log_sigma, np.arange(1, groups) / groups)
+    group = np.searchsorted(edges, log_sigma)
+    lower, upper = [], []
+    for g in range(groups):
+        m = group == g
+        lower.append(float(np.quantile((mid[m] - y[m]) / (mid[m] - lo[m]), 1 - tail)))
+        upper.append(float(np.quantile((y[m] - mid[m]) / (hi[m] - mid[m]), 1 - tail)))
+    return {"sigma_edges": [float(v) for v in edges], "lower": lower, "upper": upper}
+
+
+def apply_range_bands(lo: np.ndarray, mid: np.ndarray, hi: np.ndarray, log_sigma: np.ndarray,
+                      bands: Dict[str, Sequence[float]]) -> tuple[np.ndarray, np.ndarray]:
+    """[mid - lower*(mid-lo), mid + upper*(hi-mid)] for the volatility group of each log_sigma.
+
+    Numpy only: serving imports this without the training stack. `log_sigma` may be one value.
+    """
+    edges = np.asarray(bands["sigma_edges"], dtype=float)
+    lower = np.asarray(bands["lower"], dtype=float)
+    upper = np.asarray(bands["upper"], dtype=float)
+    group = np.searchsorted(edges, np.asarray(log_sigma, dtype=float))
+    lo_a = np.asarray(lo, dtype=float)
+    mid_a = np.asarray(mid, dtype=float)
+    hi_a = np.asarray(hi, dtype=float)
+    return mid_a - lower[group] * (mid_a - lo_a), mid_a + upper[group] * (hi_a - mid_a)
 
 
 class Platt:
@@ -111,6 +133,8 @@ class Platt:
         self.a, self.b = a, b
 
     def fit(self, z: np.ndarray, y: np.ndarray) -> "Platt":
+        from sklearn.linear_model import LogisticRegression
+
         lr = LogisticRegression(C=1e6, max_iter=1000)
         lr.fit(z.reshape(-1, 1), y.astype(int))
         self.a, self.b = float(lr.coef_[0, 0]), float(lr.intercept_[0])
@@ -125,6 +149,8 @@ def summarize(p: np.ndarray, y: np.ndarray) -> Dict[str, float]:
            "accuracy": float(np.mean((p > 0.5) == (y == 1))), "mean_pred": float(p.mean()),
            "actual_up": float(y.mean()), "n": int(len(y))}
     try:
+        from sklearn.metrics import roc_auc_score
+
         out["auc"] = float(roc_auc_score(y, p))
     except ValueError:
         out["auc"] = float("nan")

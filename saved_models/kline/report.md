@@ -40,7 +40,8 @@ Gate: lower Brier and log loss than the normal odds, ECE <= 0.03, and better in 
 | 65%-100% | 69 | 65.2% | 4.3% |
 
 
-Likely-range (10th-90th percentile) coverage on test: 76.8% (target 80%).
+Likely-range (10th-90th percentile) coverage on test: 77.5% (target 80%).
+The range is calibrated per volatility quintile on validation.
 
 ### 3m up vs down: when the model said X%, how often did the stock end higher?
 
@@ -61,7 +62,8 @@ Likely-range (10th-90th percentile) coverage on test: 76.8% (target 80%).
 | 65%-100% | 179,464 | 67.2% | 54.7% |
 
 
-Likely-range (10th-90th percentile) coverage on test: 78.2% (target 80%).
+Likely-range (10th-90th percentile) coverage on test: 78.5% (target 80%).
+The range is calibrated per volatility quintile on validation.
 
 ### 1m beats the S&P 500: when the model said X%, how often did the stock beat the S&P 500?
 
