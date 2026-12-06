@@ -315,26 +315,30 @@ def evaluate_all(model: KLineNet, pool: D.Pool, dev: torch.device, args: argpars
             res["range_coverage_p10_p90"] = coverage
             res["range_gate_passed"] = bool(E.RANGE_COVERAGE[0] <= coverage <= E.RANGE_COVERAGE[1])
     # Volatility: realized 21-day swings are on average below the past year's, so "no change" is a
-    # weak baseline. The model must also beat a constant (the training-period median ratio), by a
-    # margin, consistently across 1-month blocks.
+    # weak baseline. The model must beat both it and a constant (the served tickers' training-period
+    # median ratio) by 5%, and win against each in MIN_BOOT_WIN of block resamples. The 21-day
+    # outcomes overlap like the 1-month up/down outcome, so the blocks are the same length.
     lv = pool.logvol[te]
     mlv = ~np.isnan(lv)
-    lv_tr = pool.logvol[pool.splits["train"]]
-    typical = float(np.nanmedian(lv_tr))
+    typical = float(np.nanmedian(pool.logvol[D.served_rows(pool, pool.splits["train"], served)]))
     err_model = np.abs(pt["logvol"][mlv] - lv[mlv])
     err_none = np.abs(lv[mlv])
     err_typ = np.abs(typical - lv[mlv])
-    best_base = err_typ if err_typ.mean() <= err_none.mean() else err_none
-    vboot = B.block_bootstrap(best_base - err_model, pool.dates[te][mlv], block_months=1, seed=args.seed)
+    dates = pool.dates[te][mlv]
+    blocks = B.BLOCK_MONTHS["1m"]
+    boot_none = B.block_bootstrap(err_none - err_model, dates, block_months=blocks, seed=args.seed)
+    boot_typ = B.block_bootstrap(err_typ - err_model, dates, block_months=blocks, seed=args.seed)
     mae_model = float(err_model.mean())
+    margin_ok = all(mae_model < 0.95 * float(e.mean()) for e in (err_none, err_typ))
     vol = {
         "mae_model": mae_model,
         "mae_no_change": float(err_none.mean()),
         "mae_typical": float(err_typ.mean()),
         "typical_log_ratio": typical,
         "corr": float(np.corrcoef(pt["logvol"][mlv], lv[mlv])[0, 1]) if mlv.sum() > 2 else float("nan"),
-        "bootstrap": vboot,
-        "passed": bool(mae_model < 0.95 * float(best_base.mean()) and vboot["win_share"] >= B.MIN_BOOT_WIN),
+        "bootstrap_vs_no_change": boot_none,
+        "bootstrap_vs_typical": boot_typ,
+        "passed": bool(margin_ok and min(boot_none["win_share"], boot_typ["win_share"]) >= B.MIN_BOOT_WIN),
     }
     return {"horizons": results["up"], "beat": results["beat"], "calibration": calibration, "volatility": vol}
 
@@ -441,8 +445,9 @@ def write_report(meta: Dict, path: Path) -> None:
     lines += _reliability("beats the S&P 500", "beat the S&P 500", ev["beat"])
     v = meta["evaluation"]["volatility"]
     lines += [f"Volatility forecast: MAE {v['mae_model']:.3f} vs {v['mae_no_change']:.3f} for 'same as past year' and "
-              f"{v['mae_typical']:.3f} for the typical ratio (corr {v['corr']:.2f}, win share "
-              f"{v['bootstrap']['win_share']:.2f}): {'PASS' if v['passed'] else 'fail'}.", ""]
+              f"{v['mae_typical']:.3f} for the typical ratio (corr {v['corr']:.2f}, block win share "
+              f"{v['bootstrap_vs_no_change']['win_share']:.2f} / {v['bootstrap_vs_typical']['win_share']:.2f}): "
+              f"{'PASS' if v['passed'] else 'fail'}.", ""]
     path.write_text("\n".join(lines))
 
 

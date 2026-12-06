@@ -341,6 +341,17 @@ def test_gates_use_served_tickers_and_skip_no_beat_labels():
         assert ev["beat"][key]["model"]["n"] == int(np.isfinite(pool.beat[aaa_te, j]).sum())
         # an untrained network is exactly the normal odds, so it never "wins" a resample
         assert ev["beat"][key]["bootstrap_vs_normal"]["win_share"] == 0.0
+    # the volatility gate's typical ratio comes from served tickers' training rows only
+    tr = pool.splits["train"]
+    served_tr = tr[pool.ticker_id[tr] != pool.tickers.index("CCC")]
+    vol = ev["volatility"]
+    assert vol["typical_log_ratio"] == pytest.approx(float(np.nanmedian(pool.logvol[served_tr])))
+    assert vol["typical_log_ratio"] != pytest.approx(float(np.nanmedian(pool.logvol[tr])))
+    for name in ("bootstrap_vs_no_change", "bootstrap_vs_typical"):
+        assert vol[name]["block_months"] == B.BLOCK_MONTHS["1m"]
+    beats_both = vol["mae_model"] < 0.95 * min(vol["mae_no_change"], vol["mae_typical"])
+    wins_both = min(vol["bootstrap_vs_no_change"]["win_share"], vol["bootstrap_vs_typical"]["win_share"]) >= B.MIN_BOOT_WIN
+    assert vol["passed"] == (beats_both and wins_both)
 
 
 def test_pooled_rate_sums_served_counts_by_date():
