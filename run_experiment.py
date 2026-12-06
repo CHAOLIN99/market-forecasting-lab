@@ -57,6 +57,7 @@ from evaluate import (
     full_metrics_block,
     no_forecast_metrics,
     next_day_forecast,
+    next_day_simple_returns,
     rmse_over_mean,
     strategy_log_returns_from_prices,
     write_dashboard_data,
@@ -104,7 +105,7 @@ def compute_metrics_row(
         y_ret_true=ret_true,
         y_ret_pred=ret_pred,
         y_class_true=y_class,
-        y_class_pred=np.sign(ret_pred),
+        y_class_pred=ret_pred,
         bench_rets=bench_rets,
     )
     b_mean, b_low, b_high = bootstrap_metric(actual_next, pred_next, rmse_over_mean, n_boot=BOOTSTRAP_N)
@@ -164,7 +165,7 @@ def run_ticker(
     idx_test = test_df.index
     close_at_t = close.reindex(idx_test).values.astype(float)
     actual_next = close.shift(-1).reindex(idx_test).values.astype(float)
-    bench_rets = log_returns_from_prices(bench_close).shift(-1).reindex(idx_test).values
+    bench_rets = next_day_simple_returns(bench_close, idx_test)
 
     # --- Baselines ---
     # The univariate models forecast one price path from the end of training; path[d] forecasts

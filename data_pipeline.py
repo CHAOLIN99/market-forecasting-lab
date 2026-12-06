@@ -107,7 +107,8 @@ def clean_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
     df = df.sort_index()
     df = df[~df.index.duplicated(keep="last")]
     df = df.apply(pd.to_numeric, errors="coerce")
-    return df.ffill(limit=2)
+    # A day without a close is dropped, not filled: a copied close would be a flat day that never traded.
+    return df.dropna(subset=["Close"])
 
 
 FRED_CACHE = DATA_DIR / "fred_raw.parquet"
@@ -241,8 +242,9 @@ def add_technical_features(ohlcv: pd.DataFrame) -> pd.DataFrame:
 
 
 def merge_macro(df: pd.DataFrame, macro: pd.DataFrame) -> pd.DataFrame:
-    out = df.join(macro, how="left")
-    return out.ffill(limit=5)
+    """Macro values on each trading day. `macro` already carries the last published value forward
+    (load_fred_features); technical features are not filled, so a row with a gap stays NaN and is dropped."""
+    return df.join(macro, how="left")
 
 
 def build_feature_frame(ohlcv: pd.DataFrame, macro: pd.DataFrame) -> pd.DataFrame:
@@ -258,7 +260,7 @@ def build_supervised_frame(
     full = build_feature_frame(ohlcv, macro)
     c = ohlcv["Close"].astype(float)
     full["y_reg"] = np.log(c.shift(-1) / c)
-    full["y_class"] = np.sign(c.shift(-5) - c)
+    full["y_class"] = np.sign(c.shift(-1) - c)
     full = full.replace([np.inf, -np.inf], np.nan).dropna(subset=["y_reg", "y_class"])
     return full, feature_columns(full)
 
