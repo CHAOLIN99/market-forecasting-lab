@@ -6,7 +6,7 @@ Two projects share this repository and one Python environment: **Candle Compass*
 
 ## Status
 
-The research results were removed on 2026-12-05 because they predated fixes to ensemble fitting and baseline alignment. The K-line model was retrained under the v3 data plan ([docs/kline_data_plan.md](docs/kline_data_plan.md)) on 2026-12-06 and is committed in `saved_models/kline/`. Now:
+The research results were removed on 2026-12-05 because they predated fixes to ensemble fitting and baseline alignment. The K-line model was trained under the v3 data plan ([docs/kline_data_plan.md](docs/kline_data_plan.md)) on the BYU cluster and retrained on a Mac on 2026-12-06 with the same Yahoo data; the Mac model is committed in `saved_models/kline/`. Now:
 
 - the Candle Compass site serves that model. Its up/down odds failed the honesty gate on both horizons, so the site shows the normal odds and says why; the likely range and the volatility forecast passed and are shown (`saved_models/kline/report.md`);
 - the research dashboard shows "Dashboard data not found" until `run_experiment.py` regenerates `results/`;
@@ -159,9 +159,9 @@ python -m kline_model.data --refresh        # update data/universe/ (needs inter
 python -m kline_model.train --d-model 96 --batch-size 1024 --out /tmp/kline_full   # then compare its report.md with the committed one
 ```
 
-These are the committed run's settings except BF16 and GPU-resident data, which need CUDA, so a Mac run will differ slightly in its numbers. The committed model was trained and tested on Yahoo prices (the cache `kline_model.data` builds), the same source the site serves. `meta.json` → `training` records the chosen epoch, every epoch's validation loss and the torch version (from the next run on; the committed model predates it). Copy the folder into `saved_models/kline/` only if you mean to serve it. The cluster full run took under 2 minutes on one A100. On an M4 Mac (16 GB), a 40-ticker run of 3 epochs (`--limit 40 --epochs 3 --epoch-samples 60000`) took 103 seconds with a 6.3 GB peak; a full-size run has not been timed.
+These are the committed run's settings except BF16 and GPU-resident data, which need CUDA, so a Mac run will differ slightly in its numbers. The committed model was trained and tested on Yahoo prices (the cache `kline_model.data` builds), the same source the site serves. `meta.json` → `training` records the chosen epoch, every epoch's validation loss and the torch version (the committed Mac model has it). Copy the folder into `saved_models/kline/` only if you mean to serve it. The cluster full run took under 2 minutes on one A100. On an M4 Mac (16 GB), the full run above took 26 minutes (about 5 minutes per epoch on the Apple GPU, early stop after 4 epochs) with a 6.4 GB peak. The data cache's last day sets the pooled rate's date, so retrain with refreshed data before that date is a year old.
 
-Read `saved_models/kline/report.md` before trusting anything (the committed one is from the 2026-12-06 cluster run: the up/down and beat odds failed the gate on both horizons, so the site shows the normal odds; the likely range and the volatility forecast passed). It lists, per horizon:
+Read `saved_models/kline/report.md` before trusting anything (the committed one is from the 2026-12-06 Mac run: the up/down and beat odds failed the gate on both horizons, so the site shows the normal odds; the likely range and the volatility forecast passed). It lists, per horizon:
 
 - the test Brier and log loss next to the normal odds and a logistic-regression baseline
 - the calibration table ("when the model said 55–60%, X% went up")
