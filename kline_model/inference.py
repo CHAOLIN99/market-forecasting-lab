@@ -27,6 +27,9 @@ DEFAULT_DIR = ROOT / "saved_models" / "kline"
 # so it never saw a value older than that plus a holiday or a late release. Beyond these ages the last
 # value carried forward would describe an older market than the model was trained on.
 MAX_CONTEXT_AGE = {name: pd.Timedelta(days=12 if F.CONTEXT_LAG.get(name, 1) > 1 else 7) for name in F.MODEL_CONTEXT}
+# The pooled rate blended into the normal odds is stored at training. Past this age it describes an
+# older market than the forecast day, so the model is not run until it is retrained.
+MAX_POOLED_AGE = pd.Timedelta(days=365)
 
 
 def _sigmoid(z: float) -> float:
@@ -64,6 +67,7 @@ class Forecaster:
         no = self.meta["normal_odds"]
         self.shrink_w = np.array([float(no["weights"][k]) for k in F.RATES])
         self.pooled = np.array([float(no["latest"][k]) for k in F.RATES])
+        self.pooled_as_of = pd.Timestamp(no["as_of"])
         if not (np.isfinite(self.shrink_w).all() and np.isfinite(self.pooled).all()):
             raise RuntimeError("meta.json has no valid normal-odds blend; retrain it")
         opts = ort.SessionOptions()
@@ -100,6 +104,10 @@ class Forecaster:
         if stale:
             return {"status": "unavailable",
                     "message": f"Market data the model needs is out of date ({', '.join(stale)}), so no model odds are shown."}
+        if df.index[-1] - self.pooled_as_of > MAX_POOLED_AGE:
+            return {"status": "unavailable",
+                    "message": f"The model's average for the stocks it covers dates from {self.pooled_as_of.date()}, "
+                               "over a year ago, so no model odds are shown until it is retrained."}
         f = F.build_features(df, market, context)
         t = len(df) - 1
         if not f.valid[t]:
