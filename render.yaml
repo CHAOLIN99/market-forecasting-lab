@@ -11,8 +11,6 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: "3.12.8"
-      - key: PRICE_PROVIDER
-        value: yfinance
       - key: ALLOWED_ORIGINS   # the Pages origin, e.g. https://<user>.github.io
         sync: false
       - key: TRUST_PROXY

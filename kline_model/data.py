@@ -8,9 +8,9 @@ Run on a machine with internet (e.g. the cluster login node); compute nodes read
     python -m kline_model.data --refresh             # re-download everything
     python -m kline_model.data --universe my.txt     # different ticker list
 
-Prices come from api.providers (PRICE_PROVIDER=yfinance|tiingo). VIX, Treasury yields, the Baa
+Prices come from Yahoo Finance (api.providers.YFinanceProvider). VIX, Treasury yields, the Baa
 credit spread and oil come from FRED, which is public-domain data and needs no key. The dollar index
-and gold futures come from Yahoo only (development data). Every saved file gets an entry in
+and gold futures come from Yahoo too. Every saved file gets an entry in
 _manifest.json: source, retrieval time, first and last date, rows.
 """
 
@@ -46,7 +46,7 @@ FRED_CONTEXT: Dict[str, str] = {
     "BAA10Y": "BAA10Y",
     "OIL": "DCOILWTICO",
 }
-# context name -> Yahoo symbol (no licensed source yet: screening only)
+# context name -> Yahoo symbol (screening only; not model inputs)
 YAHOO_CONTEXT: Dict[str, str] = {"DOLLAR": "DX-Y.NYB", "GOLD": "GC=F"}
 
 
@@ -137,9 +137,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = ap.parse_args(argv)
 
     sys.path.insert(0, str(ROOT))
-    from api.providers import ProviderError, YFinanceProvider, make_provider
+    from api.providers import ProviderError, YFinanceProvider
 
-    provider = make_provider()
+    provider = YFinanceProvider()
     CACHE.mkdir(parents=True, exist_ok=True)
     tickers = read_universe(args.universe)
     if args.limit:
@@ -177,13 +177,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         _record(manifest, name, f"FRED {series_id}", s.index)
         print(f"{name} (FRED {series_id}): {len(s)} days from {s.index[0].date()}")
 
-    yahoo = YFinanceProvider()
     for name, symbol in YAHOO_CONTEXT.items():
         p = context_path(name)
         if p.exists() and not args.refresh:
             continue
         try:
-            s = yahoo.history(symbol, YEARS)["Close"].rename(name)
+            s = provider.history(symbol, YEARS)["Close"].rename(name)
         except ProviderError as exc:
             failed.append(name)
             print(f"{name} (Yahoo {symbol}): FAILED ({exc})")

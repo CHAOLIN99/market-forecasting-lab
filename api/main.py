@@ -6,8 +6,6 @@ Run (production):    uvicorn api.main:app --host 0.0.0.0 --port 8000
                      (serves the built React app from web/dist when it exists)
 
 Environment:
-    PRICE_PROVIDER     yfinance (default) | tiingo
-    TIINGO_API_KEY     required when PRICE_PROVIDER=tiingo
     ALLOWED_ORIGINS    comma-separated CORS origins (default: none; same-origin only)
     RATE_LIMIT_PER_MIN requests per minute per client IP for /api/* (default 60)
     TRUST_PROXY        "1" to read the client IP from X-Forwarded-For (behind a proxy)
@@ -35,7 +33,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from api import analysis
-from api.providers import ProviderError, TickerNotFound, TTLCache, make_provider
+from api.providers import ProviderError, TickerNotFound, TTLCache, YFinanceProvider
 from kline_model.data import FRED_CONTEXT, MARKET as BENCHMARK, fetch_fred
 from kline_model.features import MODEL_CONTEXT
 from kline_model.inference import get_forecaster
@@ -53,7 +51,7 @@ DISCLAIMER = (
 )
 
 app = FastAPI(title="K-line Analyzer", docs_url="/api/docs", openapi_url="/api/openapi.json")
-provider = make_provider()
+provider = YFinanceProvider()
 # Sized for Render's 512 MB free plan: an analysis is about 1 MB.
 _analysis_cache = TTLCache(ttl=15 * 60, max_items=64)
 _search_cache = TTLCache(ttl=60 * 60, max_items=512)

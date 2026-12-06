@@ -9,7 +9,7 @@
 # because GOOGL, FOXA and NWSA follow nearly the same prices. TECH and AES are left out: on
 # 2026-12-05 Yahoo returned a single day of prices for each.
 # Survivorship note: this list holds today's survivors, which biases the model toward "up".
-# With PRICE_PROVIDER=tiingo, add delisted tickers to reduce that bias.
+# Yahoo has no delisted tickers; reducing that bias needs another data source.
 
 # Broad ETFs
 SPY no-beat

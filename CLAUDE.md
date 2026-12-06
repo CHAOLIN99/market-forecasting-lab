@@ -43,7 +43,7 @@ python -m kline_model.sweep results/kline_sweep        # rank the sweep settings
 sbatch scripts/sbatch_kline.sh                         # full training on the cluster (add the sweep's winning flags)
 ```
 
-Environment: `PRICE_PROVIDER` (`yfinance` on the site), `TIINGO_API_KEY`, `KLINE_MODEL_DIR`, `ALLOWED_ORIGINS`, `RATE_LIMIT_PER_MIN`, `TRUST_PROXY` (see README).
+Environment: `KLINE_MODEL_DIR`, `ALLOWED_ORIGINS`, `RATE_LIMIT_PER_MIN`, `TRUST_PROXY` (see README).
 
 ### Known gaps (as of 2026-12-06)
 
@@ -97,7 +97,7 @@ The Candle Compass site in `web/` is the one approved exception: the user explic
 | `data/` | Cached Yahoo Finance and FRED inputs |
 | `saved_models/` | Trained models, scalers, and related artifacts |
 | `results/` | Metrics, charts, metadata, dashboard payload |
-| `api/` | Candle Compass FastAPI app: price providers (yfinance on the site; Tiingo optional), chart analysis, routes, rate limiting |
+| `api/` | Candle Compass FastAPI app: Yahoo price provider (yfinance), chart analysis, routes, rate limiting |
 | `kline_model/` | Pooled K-line up/down model: features, dataset/splits, model, evaluation + honesty gate, training, ONNX inference |
 | `web/` | Candle Compass React frontend (Vite dev server proxies `/api` to 127.0.0.1:8000) |
 | `tests/` | pytest suite for `api/` and `kline_model/` (`.venv/bin/python -m pytest tests -q`); `fixtures.py` synthetic prices; `e2e_api.py` API for browser tests |
