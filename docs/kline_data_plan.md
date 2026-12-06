@@ -130,8 +130,9 @@ gate on the untouched test period stays the only verdict that reaches the site.
 Every group above also lacks newer tickers' early years: a stock that listed after ~2012 has no
 training samples, only validation or test ones.
 
-Yahoo is for development only (project rule). A public model needs licensed data (Tiingo), which
-also offers some delisted tickers to reduce survivorship bias.
+The site serves Yahoo prices too, as a personal, non-commercial project (owner decision 2026-12-06),
+so the model is trained and served on the same source. Yahoo has no delisted tickers, so survivorship
+bias stays (see decision 9).
 
 Download of 2026-12-05 (`python -m kline_model.data --refresh`, Yahoo + FRED, development only):
 all 523 universe tickers downloaded, none failed; prices run from 1996-12-05 (the 30-year window)
