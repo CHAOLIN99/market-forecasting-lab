@@ -1,7 +1,7 @@
 """
-Month-block bootstrap shared by the honesty gate (kline_model/evaluate.py) and the
-similar-charts track record (api/analysis.py). Numpy only, so the web server can use it
-without the training dependencies.
+Month-block bootstrap and gate constants shared by the honesty gate (kline_model/evaluate.py),
+inference and the similar-charts track record (api/analysis.py). Numpy only, so the web server
+can use it without the training dependencies.
 """
 
 from __future__ import annotations
@@ -14,6 +14,9 @@ MIN_BOOT_WIN = 0.975  # with ~5 years of test months, block bootstraps run optim
                       # the false-pass rate for a no-skill model near 7% in simulation
 BLOCK_MONTHS = {"1m": 3, "3m": 6}  # >= the outcome horizon, so blocks are ~independent
 N_BOOT = 500
+# Normal odds are kept inside [NORMAL_CLIP, 1 - NORMAL_CLIP] wherever they are a prior or a baseline,
+# so the model and the normal odds it is scored against use the same value.
+NORMAL_CLIP = 0.02
 SAME_PROB = 1e-6  # closer than this is the same prediction (float32 rounding is ~1e-7)
 
 

@@ -256,14 +256,14 @@ def _gate_outcome(name: str, j: int, key: str, pv: Dict, pt: Dict, pool: D.Pool,
     if mv.sum() < 100:
         # a = 0 is the normal odds: without validation evidence the model's adjustment is not used
         return 0.0, {"available": False, "reason": "too few validation outcomes", "n": int(mt.sum())}
-    prior_v = E.logit(np.clip(pool.scalars[va][mv, col] + 0.5, 0.02, 0.98))
+    prior_v = E.logit(np.clip(pool.scalars[va][mv, col] + 0.5, B.NORMAL_CLIP, 1 - B.NORMAL_CLIP))
     cal = E.AdjustmentScale().fit(pv[name][mv, j], prior_v, yv[mv])
     if mt.sum() < 100:
         return cal.a, {"available": False, "reason": "too few test outcomes", "n": int(mt.sum())}
     y = yt[mt]
-    prior_t = E.logit(np.clip(pool.scalars[te][mt, col] + 0.5, 0.02, 0.98))
+    prior_t = E.logit(np.clip(pool.scalars[te][mt, col] + 0.5, B.NORMAL_CLIP, 1 - B.NORMAL_CLIP))
     p_model = cal(pt[name][mt, j], prior_t)
-    p_normal = np.clip(pool.scalars[te][mt, col] + 0.5, 0.01, 0.99)
+    p_normal = np.clip(pool.scalars[te][mt, col] + 0.5, B.NORMAL_CLIP, 1 - B.NORMAL_CLIP)
     lr = logistic_baseline(X["train"], labels[tr_rows, j])
     lr_cal = E.Platt().fit(E.logit(lr.predict_proba(X["val"][mv])[:, 1]), yv[mv])
     p_lr = lr_cal(E.logit(lr.predict_proba(X["test"][mt])[:, 1]))

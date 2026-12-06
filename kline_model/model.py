@@ -18,6 +18,7 @@ import torch
 from torch import nn
 
 from kline_model import features as F
+from kline_model.bootstrap import NORMAL_CLIP
 
 QUANTILES = (0.1, 0.5, 0.9)
 
@@ -85,7 +86,7 @@ class KLineNet(nn.Module):
 
     @staticmethod
     def _prior(normal_centered: torch.Tensor) -> torch.Tensor:
-        p = (normal_centered + 0.5).clamp(0.02, 0.98)
+        p = (normal_centered + 0.5).clamp(NORMAL_CLIP, 1 - NORMAL_CLIP)
         return torch.log(p) - torch.log1p(-p)
 
     def forward(self, x: torch.Tensor, m: torch.Tensor, s: torch.Tensor):

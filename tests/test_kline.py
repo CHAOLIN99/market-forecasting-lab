@@ -408,3 +408,29 @@ def test_vix_channel_reads_the_previous_day():
     yesterday = dict(ctx, VIX=ctx["VIX"].copy())
     yesterday["VIX"].iloc[t - 1] *= 3
     assert F.build_features(df, m, yesterday).channels[t, vix] != pytest.approx(base)
+
+
+def test_normal_odds_prior_and_baseline_share_one_clip():
+    # The model's prior and the normal-odds baseline it is scored against must clip extreme rates the same way.
+    import torch
+
+    from kline_model.model import KLineNet
+
+    extreme = torch.tensor([-0.5, 0.5])  # centered rates of 0% and 100%
+    prior = KLineNet._prior(extreme).numpy()
+    np.testing.assert_allclose(prior, E.logit(np.array([B.NORMAL_CLIP, 1 - B.NORMAL_CLIP])), rtol=1e-5)
+
+
+def test_api_imports_without_training_dependencies():
+    # The deployed API installs neither scikit-learn nor torch; importing either must not be needed to serve.
+    import subprocess
+    import sys
+
+    code = ("import builtins\nreal = builtins.__import__\n"
+            "def block(name, *a, **k):\n"
+            "    if name.split('.')[0] in ('sklearn', 'torch'):\n"
+            "        raise ModuleNotFoundError(name)\n"
+            "    return real(name, *a, **k)\n"
+            "builtins.__import__ = block\nimport api.main\n")
+    run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)  # noqa: S603 (constant code string, run by this interpreter)
+    assert run.returncode == 0, run.stderr[-2000:]
