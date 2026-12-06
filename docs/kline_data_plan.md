@@ -386,7 +386,10 @@ step up to the point where cluster training can start; each step was merged only
    without retraining: on validation only, five volatility groups each get a lower scale and an upper
    scale, so each tail holds about 10% of that group's validation outcomes. Test coverage of that
    band, checked once (2022+ had already been seen), is 77.5% (1 month) and 78.5% (3 months)
-   (`saved_models/kline/report.md`): inside 74–86%, so the range is shown.
+   (`saved_models/kline/report.md`): inside 74–86%, so the range is shown. By volatility group
+   (lowest to highest), test coverage is 81.4 / 82.5 / 78.7 / 72.1 / 70.0% (1m) and 84.3 / 84.5 /
+   78.7 / 73.1 / 69.4% (3m). So the two most volatile groups are under 74% on 2022+ on their own;
+   the gate checks overall coverage.
 
 The cluster account ends about 2026-12-30 and will not be renewed; the model is committed in
 `saved_models/kline/` so the site does not depend on it.
