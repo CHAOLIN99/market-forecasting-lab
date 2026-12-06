@@ -67,3 +67,33 @@ def test_hmm_forecast_for_a_day_ignores_that_days_volume():
     bumped.iloc[k, bumped.columns.get_loc("Volume")] *= 50  # a huge volume spike on test day k
     moved = fit_predict_hmm_price(train, bumped)
     np.testing.assert_allclose(moved.iloc[: k + 1], base.iloc[: k + 1])  # forecasts up to day k unchanged
+
+
+def test_a_model_without_a_forecast_gets_missing_metrics_not_a_crash():
+    # Holt-Winters, ARIMA and the HMM return all-NaN paths when they fail to fit.
+    import warnings
+
+    import run_experiment as R
+    from evaluate import METRIC_KEYS
+
+    n = 30
+    close = np.linspace(100, 110, n)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        row = R.compute_metrics_row("AAA", "arima", "ts", close * 1.01, np.full(n, np.nan), close,
+                                    np.ones(n), np.zeros(n), 0.01)
+    assert caught, "a missing forecast must be reported"
+    assert row["model"] == "arima" and np.isnan(row["rmse_mean_test"])
+    assert all(np.isnan(row[k]) for k in METRIC_KEYS if k != "rmse_mean")
+
+
+def test_live_forecast_skips_todays_unfinished_bar():
+    from datetime import datetime
+
+    import predict_service as P
+
+    idx = pd.to_datetime(["2026-12-03", "2026-12-04"])
+    df = pd.DataFrame({"Close": [1.0, 2.0]}, index=idx)
+    assert len(P.drop_unfinished_session(df, datetime(2026, 12, 4, 11, 0, tzinfo=P.NEW_YORK))) == 1
+    assert len(P.drop_unfinished_session(df, datetime(2026, 12, 4, 17, 0, tzinfo=P.NEW_YORK))) == 2
+    assert len(P.drop_unfinished_session(df, datetime(2026, 12, 5, 9, 0, tzinfo=P.NEW_YORK))) == 2

@@ -2,9 +2,16 @@
 
 const defaultDataUrl = "./results/charts_data.json";
 
+// ?data= may name another results file, but only one under ./results/ on this server: a link to any
+// other address could show made-up numbers inside this dashboard.
 const resolveDataUrl = () => {
   const q = getQueryParam("data");
-  return q ? String(q) : defaultDataUrl;
+  if (!q) return defaultDataUrl;
+  const url = new URL(String(q), window.location.href);
+  const results = new URL("./results/", window.location.href);
+  assert(url.origin === results.origin && url.pathname.startsWith(results.pathname) && url.pathname.endsWith(".json"),
+    "?data= must name a .json file under ./results/ on this server");
+  return url.pathname;
 };
 
 const validateSchema = (root) => {

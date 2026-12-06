@@ -6,6 +6,7 @@ import http.server
 import json
 import os
 import posixpath
+import socket
 import socketserver
 import sys
 import traceback
@@ -97,19 +98,25 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
+class _IPv6Server(socketserver.ThreadingTCPServer):
+    address_family = socket.AF_INET6
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(list(sys.argv[1:] if argv is None else argv))
 
     loopback_only = args.host in {"127.0.0.1", "localhost", "::1"}
     handler = partial(_Handler, loopback_only=loopback_only, directory=os.path.dirname(os.path.abspath(__file__)))
-    socketserver.ThreadingTCPServer.allow_reuse_address = True
-    socketserver.ThreadingTCPServer.daemon_threads = True
+    server_cls = _IPv6Server if ":" in args.host else socketserver.ThreadingTCPServer
+    server_cls.allow_reuse_address = True
+    server_cls.daemon_threads = True
 
-    url = f"http://{args.host}:{args.port}/dashboard.html"
+    shown = f"[{args.host}]" if ":" in args.host else args.host
+    url = f"http://{shown}:{args.port}/dashboard.html"
     try:
-        with socketserver.ThreadingTCPServer((args.host, args.port), handler) as httpd:
+        with server_cls((args.host, args.port), handler) as httpd:
             print(f"Dashboard: {url}", flush=True)
-            print(f"Prediction API: http://{args.host}:{args.port}/api/predict/<TICKER>", flush=True)
+            print(f"Prediction API: http://{shown}:{args.port}/api/predict/<TICKER>", flush=True)
             if args.open:
                 webbrowser.open(url, new=2)
             try:

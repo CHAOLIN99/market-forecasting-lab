@@ -10,18 +10,18 @@ function verdict(tr: TrackHorizon | undefined): { tone: 'ok' | 'warn'; text: str
   if (tr.passed) {
     return {
       tone: 'ok',
-      text: `Tested on ${tr.n} past dates: these odds were more accurate than the normal odds, and the edge held up month after month. Still a small edge: expect to be wrong often.`,
+      text: `Tested on ${tr.n} past dates: these odds were more accurate than simply using how often this stock rose before, and the edge held up month after month. Still a small edge: expect to be wrong often.`,
     }
   }
   if (tr.skill > 0) {
     return {
       tone: 'warn',
-      text: `Tested on ${tr.n} past dates: these odds were slightly more accurate than the normal odds overall, but the edge didn't hold up month after month, so it could be luck. The normal odds are the main figure.`,
+      text: `Tested on ${tr.n} past dates: these odds were slightly more accurate than simply using how often this stock rose before, but the edge didn't hold up month after month, so it could be luck. The normal odds are the main figure.`,
     }
   }
   return {
     tone: 'warn',
-    text: `Tested on ${tr.n} past dates: these odds were not more accurate than the normal odds for this stock, so the normal odds are the main figure. The chart shape alone doesn't tell you much here.`,
+    text: `Tested on ${tr.n} past dates: these odds were not more accurate than simply using how often this stock rose before, so the normal odds are the main figure. The chart shape alone doesn't tell you much here.`,
   }
 }
 
@@ -124,7 +124,11 @@ export function OddsCard({ data }: { data: Analysis }) {
                 <span className="big-label">
                   chance of being higher in {label}: this stock's <Term k="normal_odds">normal odds</Term>
                   <br />
-                  <span className="muted">how often it was higher after {label} across its history</span>
+                  <span className="muted">
+                    {normal.source === 'blend'
+                      ? `how often it was higher after ${label} over the last 10 years, blended with the average of the stocks our model covers`
+                      : `how often it was higher after ${label} across its price history (up to 25 years)`}
+                  </span>
                 </span>
               </div>
               <div className="compare-normal">
@@ -157,7 +161,7 @@ export function OddsCard({ data }: { data: Analysis }) {
               <RangeBar range={sim.range} normal={normal.range} />
               <div className="odds-legend">
                 <span><i className="dot sim-bg" /> similar charts</span>
-                <span><i className="dot normal-bg" /> all of this stock's history</span>
+                <span><i className="dot normal-bg" /> this stock's price history (up to 25 years)</span>
                 <span><i className="zero-tick" /> 0%</span>
               </div>
             </div>
@@ -167,7 +171,9 @@ export function OddsCard({ data }: { data: Analysis }) {
         <p className="muted">
           {data.similar_odds.reason ??
             'Not enough comparable history for this time horizon. Showing the normal odds only:'}{' '}
-          This stock was higher after {label} in {pct(normal.prob_up)} of all past periods.
+          {normal.source === 'blend'
+            ? `Its normal odds of being higher after ${label}: ${pct(normal.prob_up)} (its last 10 years blended with the average of the stocks our model covers).`
+            : `This stock was higher after ${label} in ${pct(normal.prob_up)} of past periods (up to 25 years of history).`}
         </p>
       )}
       {!(sim && sim.available && sim.prob_up !== undefined) && verdictBox}

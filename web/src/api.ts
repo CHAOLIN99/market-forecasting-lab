@@ -160,7 +160,8 @@ export interface Analysis {
   bars: Bar[]
   indicators: { time: string[] } & Record<string, (number | null)[]>
   patterns: { markers: PatternMarker[]; stats: PatternStat[] }
-  normal_odds: Record<HorizonKey, { n: number; prob_up: number | null; range: Range }>
+  // source 'blend': the model's normal odds (own 10 years + covered-stock average); 'history': whole history
+  normal_odds: Record<HorizonKey, { n: number; prob_up: number | null; range: Range; source: 'blend' | 'history' }>
   similar_odds: { available: boolean; reason?: string; horizons?: Record<HorizonKey, SimilarHorizon> }
   similar_examples: SimilarExample[]
   today_path: (number | null)[]

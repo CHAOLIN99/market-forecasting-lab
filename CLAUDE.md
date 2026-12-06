@@ -43,7 +43,7 @@ python -m kline_model.sweep results/kline_sweep        # rank the sweep settings
 sbatch scripts/sbatch_kline.sh                         # full training on the cluster (add the sweep's winning flags)
 ```
 
-Environment: `PRICE_PROVIDER`, `TIINGO_API_KEY`, `KLINE_MODEL_DIR`, `RATE_LIMIT_PER_MIN`, `TRUST_PROXY` (see README).
+Environment: `PRICE_PROVIDER`, `TIINGO_API_KEY`, `KLINE_MODEL_DIR`, `ALLOWED_ORIGINS`, `RATE_LIMIT_PER_MIN`, `TRUST_PROXY` (see README).
 
 ### Known gaps (as of 2026-12-06)
 
@@ -55,6 +55,8 @@ Environment: `PRICE_PROVIDER`, `TIINGO_API_KEY`, `KLINE_MODEL_DIR`, `RATE_LIMIT_
 - Public launch needs a Tiingo key; yfinance is dev-only. Live since 2026-12-05: GitHub Pages (`.github/workflows/pages.yml`, repo variable `API_BASE` = https://candle-compass-api.onrender.com) + Render free plan (`render.yaml`, Tiingo provider; sleeps when idle). Whether the Tiingo key's plan covers public display is the owner's to confirm. `Dockerfile` runs the API in a container for local use. Hugging Face Docker Spaces were rejected: they need a paid plan.
 - The repo lives in OneDrive, which sometimes renames `web/dist/assets` to `assets 2` after a rebuild. Local builds then serve no JavaScript; CI builds are unaffected.
 - The training universe is today's surviving large caps (survivorship bias); the gate result applies only to that universe.
+- The committed model was trained and gated on Yahoo prices (`data/universe/_manifest.json`) but the site serves Tiingo prices. Rebuilding the cache from Tiingo before a retrain changes the training data and needs the owner's go-ahead.
+- The page shows one normal-odds figure (`api/main.py:_one_normal_odds`): the model's blend for covered stocks, else the whole-history rate. The similar-chart track record still scores against the stock's own past rate at each date; its text says so.
 - Research pipeline methodology issues still open (need approval): mixed log/simple returns in `sharpe_vs_bench`, forward-filled predictors, classification metrics scored on 1-day signs.
 
 ## 1. Non-negotiable principles

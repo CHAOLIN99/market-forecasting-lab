@@ -335,13 +335,22 @@ def track_record(df: pd.DataFrame, wf: WindowFeatures, fwd: Dict[str, np.ndarray
     return out
 
 
+# Fewer known outcomes than a year of trading days (overlapping, so far fewer independent ones) is too
+# little to call a stock's normal odds; the page then shows no figure rather than e.g. "100%".
+MIN_NORMAL_OUTCOMES = TRADING_DAYS
+
+
+class TooShortError(ValueError):
+    """The price history is too short to analyze."""
+
+
 def normal_odds(fwd: Dict[str, np.ndarray]) -> Dict[str, Any]:
     out = {}
     for key, arr in fwd.items():
         x = arr[~np.isnan(arr)]
         out[key] = {
             "n": int(len(x)),
-            "prob_up": _f(np.mean(x > 0), 4) if len(x) else None,
+            "prob_up": _f(np.mean(x > 0), 4) if len(x) >= MIN_NORMAL_OUTCOMES else None,
             "range": _quantiles(x),
         }
     return out
@@ -512,7 +521,7 @@ def risk_profile(df: pd.DataFrame, bench: Optional[pd.DataFrame]) -> Dict[str, A
 def analyze(df: pd.DataFrame, bench: Optional[pd.DataFrame] = None, chart_years: int = 5,
             with_track_record: bool = True) -> Dict[str, Any]:
     if len(df) < 60:
-        raise ValueError("not enough price history (need at least 60 trading days)")
+        raise TooShortError("not enough price history (need at least 60 trading days)")
     ind = indicators(df)
     c = df["Close"].to_numpy()
     fwd = {k: forward_returns(c, h) for k, h in HORIZONS.items()}

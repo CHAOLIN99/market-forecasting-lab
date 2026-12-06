@@ -1,14 +1,14 @@
 # Market Forecasting Lab
 
-Two projects share this repository and one Python environment: **Candle Compass**, a website that shows beginners calibrated up/down odds for US stocks, and a **research pipeline** that tests next-day return forecasts for five tech stocks. No trained models or results are committed right now; see [Status](#status).
+Two projects share this repository and one Python environment: **Candle Compass**, a website that shows beginners calibrated up/down odds for US stocks, and a **research pipeline** that tests next-day return forecasts for five tech stocks. The served Candle Compass model is committed in `saved_models/kline/`; the research pipeline has no committed results. See [Status](#status).
 
 **Candle Compass link:** <https://chaolin99.github.io/market-forecasting-lab/> (live since 2026-12-05; API at <https://candle-compass-api.onrender.com>, see [Host it](#host-it-github-pages--render)).
 
 ## Status
 
-Trained models and results were removed on 2026-12-05. The research results predated fixes to ensemble fitting and baseline alignment, and the first K-line model is being replaced under a new data plan ([docs/kline_data_plan.md](docs/kline_data_plan.md)). Until the next training runs:
+The research results were removed on 2026-12-05 because they predated fixes to ensemble fitting and baseline alignment. The K-line model was retrained under the v3 data plan ([docs/kline_data_plan.md](docs/kline_data_plan.md)) on 2026-12-06 and is committed in `saved_models/kline/`. Now:
 
-- the Candle Compass site works but reports the up/down model as not deployed (chart analysis and similar-chart odds still work);
+- the Candle Compass site serves that model. Its up/down odds failed the honesty gate on both horizons, so the site shows the normal odds and says why; the likely range and the volatility forecast passed and are shown (`saved_models/kline/report.md`);
 - the research dashboard shows "Dashboard data not found" until `run_experiment.py` regenerates `results/`;
 - the site is live (2026-12-05): GitHub Pages serves `web/`, and the API runs on Render's free plan at <https://candle-compass-api.onrender.com> with Tiingo data (`API_BASE` is set to that address). The free plan sleeps after about 15 idle minutes, so the first visit after a pause can take up to a minute. Tiingo's terms tie display on a public site to a paid plan; check the key's plan covers it. Hugging Face was considered and dropped: its Docker Spaces need a paid plan.
 - search lists each US ticker once: the Tiingo provider keeps active US listings only (its search also returns e.g. AAPL's Canadian listing) and the `/api/search` route drops repeated tickers for either provider.
@@ -22,7 +22,7 @@ An interactive website (React + FastAPI) for people with no investing experience
 - **At a glance:** three plain answers at the top of each stock page (past 12 months, how bumpy, how often it was higher a month later), using the same figure the detailed cards lead with. The details sit below, so a first-time reader is not shown everything at once.
 - **Up % / Down % forecast** from a deep-learning model trained on many stocks. It is shown only for horizons where the model beat the stock's normal odds on untouched test data; otherwise the site shows the normal odds and explains why.
 - **Candlestick (K-line) chart** with moving averages, Bollinger bands, RSI, volume, and marked candlestick patterns. It opens with only the 50- and 200-day averages; patterns, RSI and bands are one click away.
-- **Up-or-down odds** for 1 month and 3 months, from the 50 past moments whose last 40 days looked most like today. These are always shown next to the stock's **normal odds** (how often it rose over that period across its whole history) and a **likely range**.
+- **Up-or-down odds** for 1 month and 3 months, from the 50 past moments whose last 40 days looked most like today. These are always shown next to the stock's **normal odds** and a **likely range**. The page shows one normal-odds figure everywhere (`api/main.py`, `_one_normal_odds`): for stocks the model covers, the model's blend of the stock's last 10 years with the covered stocks' average (the figure its test scored); for other stocks, how often it rose over that period across its whole history.
 - **Track record:** a walk-forward check over the last 3 years, using only data available at each date. The similar-chart odds count as evidence only if they had a lower Brier score than the normal odds *and* won in at least 97.5% of month-block bootstrap resamples (the model gate's stability check, `kline_model/bootstrap.py`). Otherwise the normal odds are the headline figure and the similar-chart odds are shown smaller as "not reliable here". On 2026-12-05 none of MSFT, AAPL, SPY, NVDA, KO or BRK-A passed on any horizon.
 - **Plain-English readings** of trend, momentum, volatility and volume, with hover definitions for every term.
 - **Risk:** a level on a fixed volatility scale (under 20% Lower, under 35% Medium, under 55% High), how many times the S&P 500's swings that is, worst fall from a peak, beta, and "$1,000 invested" compared with the S&P 500.
@@ -133,7 +133,7 @@ Analyses are cached for 15 minutes per ticker.
 3. The expected calibration error is at most 0.03.
 4. The model beats the normal odds in at least 97.5% of block-bootstrap resamples. Whole runs of months are resampled together (3 for 1m, 6 for 3m), because overlapping outcomes make neighbouring months move together.
 
-Otherwise the site shows the normal odds and explains why. The likely range is shown only if its test coverage is 74–86%. The volatility forecast is shown only if it beats both "same as the past year" and a constant typical ratio by at least 5%, in at least 97.5% of month-block resamples. FRED series enter the model with a lag (one trading day; five for WTI oil, which FRED publishes later), so serving uses exactly the inputs training saw. The API downloads VIX, oil and the two Treasury yields from FRED (cached 6 hours); if any is missing or has not updated for 14 days, the site shows no model odds.
+Otherwise the site shows the normal odds and explains why. The likely range is shown only if its test coverage is 74–86%. The volatility forecast is shown only if it beats both "same as the past year" and a constant typical ratio by at least 5%, in at least 97.5% of month-block resamples. FRED series enter the model with a lag (one trading day; five for WTI oil, which FRED publishes later), so serving uses exactly the inputs training saw. The API downloads VIX, oil and the two Treasury yields from FRED (cached 6 hours); if any is missing or older than training ever saw (7 days; 12 for oil), the site shows no model odds.
 
 **Coverage:** model odds are shown only for served tickers the model was trained and tested on (`meta.json` → `data.served`; `data.tickers` also lists the training-only funds). The test results say nothing about small caps or leveraged ETFs, so other tickers get the similar-chart odds and a note instead.
 
@@ -158,10 +158,10 @@ python -m kline_model.sweep results/kline_sweep   # compare sweep settings by va
 
 ```bash
 python -m kline_model.data --refresh        # update data/universe/ (needs internet)
-python -m kline_model.train --d-model 96 --out /tmp/kline_full   # then compare its report.md with the committed one
+python -m kline_model.train --d-model 96 --batch-size 1024 --out /tmp/kline_full   # then compare its report.md with the committed one
 ```
 
-Copy the folder into `saved_models/kline/` only if you mean to serve it. The cluster full run took under 2 minutes on one A100; a full-size run on a Mac has not been timed.
+These are the committed run's settings except BF16 and GPU-resident data, which need CUDA, so a Mac run will differ slightly in its numbers. The committed model was trained on Yahoo prices (the cache `kline_model.data` builds) while the site serves Tiingo prices; the inputs are scale-free, but its test results describe Yahoo data. `meta.json` → `training` records the chosen epoch, every epoch's validation loss and the torch version (from the next run on; the committed model predates it). Copy the folder into `saved_models/kline/` only if you mean to serve it. The cluster full run took under 2 minutes on one A100; a full-size run on a Mac has not been timed.
 
 Read `saved_models/kline/report.md` before trusting anything (the committed one is from the 2026-12-06 cluster run: the up/down and beat odds failed the gate on both horizons, so the site shows the normal odds; the likely range and the volatility forecast passed). It lists, per horizon:
 
@@ -233,7 +233,7 @@ Omit `--ticker` to run all five tickers. Add new variants by editing `GRIDS` in 
 
 ## 2b. Training on the supercomputer
 
-All training runs on the cluster, not locally. Compute nodes may have no internet, so every input (Yahoo prices and FRED macro data) is cached in `data/` and committed to the repo. Training uses exactly what is in `data/`; nothing is downloaded during a job.
+These Slurm scripts were written for BYU's cluster, whose account ends about 2026-12-30. Without it, run the same commands locally: `.venv/bin/python run_experiment.py` and `.venv/bin/python dl_experiments.py --grid baseline` (they use Apple's GPU when present). On a cluster, compute nodes may have no internet, so every input (Yahoo prices and FRED macro data) is cached in `data/` and committed to the repo. Training uses exactly what is in `data/`; nothing is downloaded during a job.
 
 **Refreshing data before a run.** `scripts/setup.sh` only downloads files that are missing, so it keeps the committed caches as they are. To extend the test window to the latest trading day, run `python fetch_data.py --refresh` (locally or on the login node), then commit and push `data/` before submitting the job.
 

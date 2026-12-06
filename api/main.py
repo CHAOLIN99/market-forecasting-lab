@@ -17,6 +17,7 @@ Environment:
 from __future__ import annotations
 
 import logging
+import math
 import os
 import re
 import threading
@@ -53,8 +54,12 @@ DISCLAIMER = (
 
 app = FastAPI(title="K-line Analyzer", docs_url="/api/docs", openapi_url="/api/openapi.json")
 provider = make_provider()
-_analysis_cache = TTLCache(ttl=15 * 60, max_items=256)
+# Sized for Render's 512 MB free plan: an analysis is about 1 MB.
+_analysis_cache = TTLCache(ttl=15 * 60, max_items=64)
+_search_cache = TTLCache(ttl=60 * 60, max_items=512)
 _context_cache = TTLCache(ttl=6 * 3600, max_items=len(MODEL_CONTEXT))
+CONTEXT_RETRY_SECONDS = 5 * 60
+_context_failed_at = -math.inf
 
 origins = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()]
 if origins:
@@ -134,13 +139,18 @@ def _benchmark() -> pd.DataFrame | None:
 
 def _context() -> Dict[str, pd.Series] | None:
     """The FRED series the model reads, or None if any of them can't be downloaded."""
+    global _context_failed_at
+    # After a failed download, wait before trying FRED again, so an outage doesn't make every
+    # covered-stock request wait on timeouts.
+    if time.monotonic() - _context_failed_at < CONTEXT_RETRY_SECONDS:
+        return None
     out = {}
     for name in MODEL_CONTEXT:
-        # Failures raise out of get_or_set, so they are retried next time instead of being cached.
         try:
-            out[name] = _context_cache.get_or_set(name, partial(fetch_fred, FRED_CONTEXT[name], name))
+            out[name] = _context_cache.get_or_set(name, partial(fetch_fred, FRED_CONTEXT[name], name, timeout=10.0))
         except Exception:
             log.exception("%s download failed", name)
+            _context_failed_at = time.monotonic()
             return None
     return out
 
@@ -162,17 +172,31 @@ def _model_forecast(ticker: str, df: pd.DataFrame, bench: pd.DataFrame | None) -
         return {"status": "unavailable", "message": "The model could not run for this stock."}
 
 
+def _one_normal_odds(result: Dict[str, Any]) -> None:
+    """Every card shows the same normal odds: the model's blend (the figure its test scored) when the
+    model ran for this stock, otherwise the stock's whole-history rate from analysis.normal_odds."""
+    m = result["model"]
+    for key, no in result["normal_odds"].items():
+        hz = m.get("horizons", {}).get(key) if m.get("status") == "ok" else None
+        if hz is not None and hz.get("normal_odds") is not None:
+            no["prob_up"] = hz["normal_odds"]
+            no["source"] = "blend"
+        else:
+            no["source"] = "history"
+
+
 def _analyze(ticker: str) -> Dict[str, Any]:
     def run() -> Dict[str, Any]:
         df = _history(ticker)
         bench = _benchmark()
         try:
             result = analysis.analyze(df, bench)
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except analysis.TooShortError:
+            raise HTTPException(status_code=422, detail="There isn't enough price history to analyze this stock yet.") from None
         result["symbol"] = ticker
         result["name"] = provider.display_name(ticker)
         result["model"] = _model_forecast(ticker, df, bench)
+        _one_normal_odds(result)
         result["data_source"] = provider.license_note
         result["disclaimer"] = DISCLAIMER
         return result
@@ -194,7 +218,8 @@ def health() -> Dict[str, Any]:
 @app.get("/api/search")
 async def search(q: str = Query(..., min_length=1, max_length=40)) -> Dict[str, Any]:
     try:
-        hits = await run_in_threadpool(provider.search, q.strip(), 8)
+        # Cached, because the search box asks on every typing pause and the price plan caps requests.
+        hits = await run_in_threadpool(_search_cache.get_or_set, q.strip().lower(), partial(provider.search, q.strip(), 8))
     except ProviderError:
         log.exception("search failed for %r", q)
         raise HTTPException(status_code=502, detail="Search is unavailable right now. Please try again shortly.") from None

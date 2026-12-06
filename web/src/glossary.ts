@@ -71,7 +71,7 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
   },
   normal_odds: {
     term: 'Normal odds',
-    short: 'How often this stock went up over that period in the past, no matter what the chart looked like. The similar-charts section uses its whole history; the model forecast blends its last 10 years with the average of the stocks the model covers, which steadies the noisy record of a single stock.',
+    short: 'How often this stock went up over that period in the past, no matter what the chart looked like. For stocks our model covers, its last 10 years are blended with the average of those stocks, which steadies the noisy record of a single stock; for other stocks it is their whole history. Every section of the page uses the same figure.',
     long: 'This is the comparison point. Many stocks rise more often than they fall over months, so "60% chance of going up" may be completely ordinary for that stock.',
   },
   similar_charts: {

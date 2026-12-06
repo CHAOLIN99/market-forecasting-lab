@@ -87,8 +87,10 @@ export function AtAGlance({ data }: { data: Analysis }) {
             )}
             {odds.source === 'normal' && (
               <>
-                How often it was higher a month later in the past (its <Term k="normal_odds">normal odds</Term>). Today's chart doesn't
-                reliably change that.
+                {data.normal_odds['1m'].source === 'blend'
+                  ? 'How often it was higher a month later over the last 10 years, blended with similar large stocks'
+                  : 'How often it was higher a month later in the past'}{' '}
+                (its <Term k="normal_odds">normal odds</Term>). Today's chart doesn't reliably change that.
               </>
             )}
           </p>
