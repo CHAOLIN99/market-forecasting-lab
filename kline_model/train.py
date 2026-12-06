@@ -291,7 +291,7 @@ def evaluate_all(model: KLineNet, pool: D.Pool, dev: torch.device, args: argpars
     pv = predict(model, pool, va, dev)
     pt = predict(model, pool, te, dev)
     results: Dict[str, Dict] = {"up": {}, "beat": {}}
-    calibration: Dict[str, Dict[str, float]] = {}
+    calibration: Dict[str, Dict] = {}
     rng = np.random.default_rng(args.seed)
     tr = pool.splits["train"]
     tr_rows = rng.choice(tr, size=min(len(tr), args.baseline_samples), replace=False)
@@ -302,15 +302,14 @@ def evaluate_all(model: KLineNet, pool: D.Pool, dev: torch.device, args: argpars
         yv = pool.up[va, j]
         mv = ~np.isnan(yv)
         qv = pv["quant"][mv, j]
-        k = E.fit_range_scale(qv[:, 0], qv[:, 1], qv[:, 2], pool.ret_z[va][mv, j])
-        calibration[key] = {"adjustment_scale": a_up, "beat_adjustment_scale": a_beat, "range_scale": k}
+        bands = E.fit_range_bands(qv[:, 0], qv[:, 1], qv[:, 2], pool.ret_z[va][mv, j], pool.scalars[va][mv, 0])
+        calibration[key] = {"adjustment_scale": a_up, "beat_adjustment_scale": a_beat, "range": bands}
         res = results["up"][key]
         if res.get("available"):
             mt = ~np.isnan(pool.up[te, j])
             q = pt["quant"][mt, j]
             rz = pool.ret_z[te][mt, j]
-            lo = q[:, 1] - k * (q[:, 1] - q[:, 0])
-            hi = q[:, 1] + k * (q[:, 2] - q[:, 1])
+            lo, hi = E.apply_range_bands(q[:, 0], q[:, 1], q[:, 2], pool.scalars[te][mt, 0], bands)
             coverage = float(np.mean((rz >= lo) & (rz <= hi)))
             res["range_coverage_p10_p90"] = coverage
             res["range_gate_passed"] = bool(E.RANGE_COVERAGE[0] <= coverage <= E.RANGE_COVERAGE[1])
@@ -415,7 +414,8 @@ def _reliability(title: str, what: str, results: Dict[str, Dict]) -> list:
                 lines.append(f"| {b['from']:.0%}-{b['to']:.0%} | {b['count']:,} | {b['avg_pred']:.1%} | {b['actual_up']:.1%} |")
             lines.append("")
         if "range_coverage_p10_p90" in r:
-            lines += ["", f"Likely-range (10th-90th percentile) coverage on test: {r['range_coverage_p10_p90']:.1%} (target 80%)."]
+            lines += ["", f"Likely-range (10th-90th percentile) coverage on test: {r['range_coverage_p10_p90']:.1%} (target 80%).",
+                      "The range is calibrated per volatility quintile on validation."]
         lines.append("")
     return lines
 
