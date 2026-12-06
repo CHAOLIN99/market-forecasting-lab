@@ -114,6 +114,10 @@ FRED_CACHE = DATA_DIR / "fred_raw.parquet"
 # Monthly series are dated at the start of the reference month but published 4-6 weeks later.
 FRED_MONTHLY = ["FEDFUNDS", "CPIAUCSL", "UNRATE", "CPIAUCSL_yoy"]
 FRED_MONTHLY_RELEASE_LAG = pd.Timedelta(days=45)
+# Daily series (Treasury yields, VIX) dated t appear on FRED the next business day, after day t's
+# close, when the t+1 forecast is made. So a value is usable from the business day after its date.
+FRED_DAILY = ["T10Y2Y", "VIXCLS", "DGS10"]
+FRED_DAILY_RELEASE_LAG = pd.offsets.BDay(1)
 
 
 def download_fred() -> pd.DataFrame:
@@ -131,14 +135,17 @@ def download_fred() -> pd.DataFrame:
 
 
 def load_fred_features(start: str, end: str, use_cache: bool = True) -> pd.DataFrame:
-    """Daily macro features (monthly series forward-filled). Uses data/fred_raw.parquet when present."""
+    """Daily macro features, each from its publication date on (monthly series 45 days after their
+    reference date, daily ones the next business day), forward-filled. Uses data/fred_raw.parquet when present."""
     fred = pd.read_parquet(FRED_CACHE) if use_cache and FRED_CACHE.exists() else download_fred()
     idx = pd.date_range(start=start, end=end, freq="D")
     # CPI is monthly: 12 observations = one year (must be computed before daily reindexing)
     fred["CPIAUCSL_yoy"] = fred["CPIAUCSL"].dropna().pct_change(periods=12) * 100.0
     cols = list(fred.columns)
-    released = fred[FRED_MONTHLY].dropna(how="all").shift(freq=FRED_MONTHLY_RELEASE_LAG)
-    fred = fred.drop(columns=FRED_MONTHLY).join(released, how="outer")[cols]
+    monthly = fred[FRED_MONTHLY].dropna(how="all").shift(freq=FRED_MONTHLY_RELEASE_LAG)
+    daily = fred[FRED_DAILY].dropna(how="all").shift(freq=FRED_DAILY_RELEASE_LAG)
+    rest = fred.drop(columns=FRED_MONTHLY + FRED_DAILY)
+    fred = rest.join(monthly, how="outer").join(daily, how="outer")[cols]
     return fred.reindex(idx).ffill()
 
 
