@@ -11,7 +11,7 @@ The research results were removed on 2026-12-05 because they predated fixes to e
 - the Candle Compass site serves that model. Its up/down odds failed the honesty gate on both horizons, so the site shows the normal odds and says why; the likely range and the volatility forecast passed and are shown (`saved_models/kline/report.md`);
 - the research dashboard shows "Dashboard data not found" until `run_experiment.py` regenerates `results/`;
 - the site is live (2026-12-05): GitHub Pages serves `web/`, and the API runs on Render's free plan at <https://candle-compass-api.onrender.com> with Yahoo Finance prices via yfinance (`API_BASE` is set to that address). The free plan sleeps after about 15 idle minutes, so the first visit after a pause can take up to a minute. This is a personal, non-commercial project. Yahoo's terms allow personal use and do not license redistributing its data; the owner accepts that for this project (2026-12-06). Hugging Face was considered and dropped: its Docker Spaces need a paid plan.
-- search lists each US ticker once: the Tiingo provider keeps active US listings only (its search also returns e.g. AAPL's Canadian listing) and the `/api/search` route drops repeated tickers for either provider.
+- search lists each US ticker once: the `/api/search` route drops foreign listings (e.g. `SHOP.TO`) and repeated tickers.
 
 The first K-line run (2026-12-05, 181 tickers) is in git history (commit `3b2b0c7`). It failed the gate on all three horizons: validation picked epoch 0, so its up/down odds equalled the normal odds (test AUC 0.49–0.50). Its likely range (79–81% test coverage) and volatility forecast passed. The normal odds themselves were not well calibrated on 2022+ for 1 month and 3 months (ECE 0.053 and 0.079).
 
@@ -54,7 +54,7 @@ CI: `.github/workflows/ci.yml` runs the checks, the unit/API tests and the brows
 
 ```bash
 cd web && npm ci && npm run build && cd ..
-PRICE_PROVIDER=tiingo TIINGO_API_KEY=... TRUST_PROXY=1 \
+TRUST_PROXY=1 \
   .venv/bin/uvicorn api.main:app --host 0.0.0.0 --port 8000
 ```
 
@@ -62,8 +62,6 @@ FastAPI serves the built site from `web/dist` and the API under `/api`.
 
 | Variable | Purpose |
 | --- | --- |
-| `PRICE_PROVIDER` | `yfinance` (default; what the site uses) or `tiingo` (paid plans license public display) |
-| `TIINGO_API_KEY` | Required with `tiingo` |
 | `RATE_LIMIT_PER_MIN` | Per-IP limit on `/api/*` (default 60). In-memory, so it applies per worker process |
 | `TRUST_PROXY` | `1` to take the client IP from `X-Forwarded-For` when behind a reverse proxy |
 | `ALLOWED_ORIGINS` | Comma-separated CORS origins, only needed if the site and API are on different origins |
@@ -88,7 +86,7 @@ docker build -t candle-compass-api .
 docker run --rm -p 8000:8000 -e ALLOWED_ORIGINS=http://localhost:5173 candle-compass-api
 ```
 
-It uses yfinance unless you pass `-e PRICE_PROVIDER=tiingo -e TIINGO_API_KEY=...`. The image includes the committed model in `saved_models/kline/`.
+It uses Yahoo prices like the site. The image includes the committed model in `saved_models/kline/`.
 
 To check a Pages-style build locally, build with `VITE_API_BASE=http://127.0.0.1:8000 npx vite build --base /market-forecasting-lab/` in `web/`, run the API with `ALLOWED_ORIGINS=http://localhost:4173`, and serve the build from a folder named `market-forecasting-lab` on port 4173. This repository sits in OneDrive, which sometimes renames `web/dist/assets` to `assets 2` after a rebuild; if a local build shows a blank page, rename it back. Builds on GitHub are not affected.
 
@@ -171,7 +169,7 @@ Read `saved_models/kline/report.md` before trusting anything (the committed one 
 
 **Known limits:**
 
-- The universe is today's survivors, which biases the model toward "up". With Tiingo you can add delisted tickers.
+- The universe is today's survivors, which biases the model toward "up". Yahoo has no prices for delisted tickers, so this needs another data source.
 - Nearby test samples overlap (3-month outcomes and stocks on the same day move together), which is why the gate resamples whole months.
 
 ---
