@@ -42,7 +42,6 @@ from kline_model.model import QUANTILES, KLineNet, pinball
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "saved_models" / "kline"
 SAMPLE_SEED = 0  # --sample draws the same tickers whatever --seed is, so sweep runs compare like with like
-OUTCOMES = ("up", "beat")  # label array on the Pool, logit index in the model output
 
 
 def device() -> torch.device:
@@ -139,15 +138,15 @@ def predict(model: KLineNet, pool: D.Pool, rows: np.ndarray, dev: torch.device, 
 
 
 def mean_log_loss(pred: Dict[str, np.ndarray], pool: D.Pool, rows: np.ndarray) -> float:
-    """Mean validation log loss over both outcomes and every horizon with known labels."""
+    """Mean validation log loss of up/down over every horizon with known labels. Only up/down picks
+    the epoch: "beats the S&P 500" is not served (docs/kline_data_plan.md, decision 9)."""
+    y = pool.up[rows]
+    p = E.sigmoid(pred["up"])
     losses = []
-    for name in OUTCOMES:
-        y = getattr(pool, name)[rows]
-        p = E.sigmoid(pred[name])
-        for j in range(y.shape[1]):
-            m = ~np.isnan(y[:, j])
-            if m.any():
-                losses.append(E.log_loss(p[m, j], y[m, j]))
+    for j in range(y.shape[1]):
+        m = ~np.isnan(y[:, j])
+        if m.any():
+            losses.append(E.log_loss(p[m, j], y[m, j]))
     return float(np.mean(losses))
 
 
