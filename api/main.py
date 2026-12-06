@@ -218,7 +218,7 @@ def health() -> Dict[str, Any]:
 @app.get("/api/search")
 async def search(q: str = Query(..., min_length=1, max_length=40)) -> Dict[str, Any]:
     try:
-        # Cached, because the search box asks on every typing pause and the price plan caps requests.
+        # Cached, because the search box asks on every typing pause and Yahoo throttles frequent requests.
         hits = await run_in_threadpool(_search_cache.get_or_set, q.strip().lower(), partial(provider.search, q.strip(), 8))
     except ProviderError:
         log.exception("search failed for %r", q)

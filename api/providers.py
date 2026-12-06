@@ -4,9 +4,9 @@ Price-data providers.
 The site needs daily OHLCV bars and a ticker search. Which provider serves them
 is chosen with the PRICE_PROVIDER environment variable:
 
-- ``yfinance`` (default): free, no key. Fine for development and personal use,
-  but Yahoo's terms do not allow redistributing its data on a public site.
-- ``tiingo``: licensed for display with a paid plan. Needs TIINGO_API_KEY.
+- ``yfinance`` (default, and what the site uses): free, no key. Yahoo's terms allow personal use and
+  do not license redistribution; the owner accepts that for this personal project (2026-12-06).
+- ``tiingo``: paid plans license public display. Needs TIINGO_API_KEY.
 
 Every provider returns a DataFrame indexed by date (tz-naive, ascending) with
 columns Open, High, Low, Close, Volume, where prices are split/dividend adjusted.
@@ -113,7 +113,7 @@ def _drop_unfinished_day(df: pd.DataFrame) -> pd.DataFrame:
 
 class YFinanceProvider:
     name = "yfinance"
-    license_note = "Yahoo Finance data via yfinance: personal and development use only."
+    license_note = "Prices from Yahoo Finance (via yfinance) for a personal, non-commercial project."
 
     def __init__(self) -> None:
         self._hist = TTLCache(ttl=15 * 60, max_items=128)

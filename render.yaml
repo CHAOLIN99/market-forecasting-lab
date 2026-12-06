@@ -12,9 +12,7 @@ services:
       - key: PYTHON_VERSION
         value: "3.12.8"
       - key: PRICE_PROVIDER
-        value: tiingo
-      - key: TIINGO_API_KEY
-        sync: false
+        value: yfinance
       - key: ALLOWED_ORIGINS   # the Pages origin, e.g. https://<user>.github.io
         sync: false
       - key: TRUST_PROXY
