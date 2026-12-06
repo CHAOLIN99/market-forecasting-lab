@@ -4,6 +4,21 @@ This file is the engineering contract for AI coding agents in this repository. I
 
 Source: the project's AI agent engineering rules, adapted to the current repository (which now also contains the Candle Compass app). When this file and the code disagree on a critical contract, stop and ask.
 
+## Division of work: Claude plans and reviews, Cursor executes (owner decision 2026-12-06)
+
+To save Claude tokens, Claude only plans, reviews and suggests. The Cursor agent does all execution. This rule overrides every other place in this file that tells the agent to run, build, test, train or verify something.
+
+- **Claude does:** read code and docs; diagnose; design the change; write a handoff brief for Cursor; review the diff, test output and reports that Cursor produces; and say what to fix. Claude may edit docs and plans (`CLAUDE.md`, `README.md`, `docs/`) when the owner asks.
+- **Claude does not:** write or change code, run tests or checks (`pytest`, `scripts/check.sh`, `tsc`, `eslint`, `vite build`, Playwright), start servers, train, run scripts or notebooks, or watch CI. It does not spawn subagents to do these things either.
+- **Handoff brief:** for every change, Claude writes one brief that the owner pastes into Cursor. It names:
+  - the goal and why;
+  - the files and functions to change, and the exact behavior wanted;
+  - the rules from this file that apply (leakage, no test-period tuning, one PR per fix, no `--no-verify`);
+  - the commands to run and their expected results;
+  - what to report back (diff, command output, numbers from `report.md`/`meta.json`).
+- **Review:** when Cursor's results come back, Claude checks them against the brief and sections 4–14. It writes a short list of fixes or approves the change. Approval comes only after Claude has seen the actual output; it never takes Cursor's word that something passed.
+- The Cursor agent follows every rule in this file the same way Claude would. That includes the commit checks, one PR per fix, and stopping for approval (section 17).
+
 ## 0. What is in this repository
 
 Two products share one repository and one Python environment:
