@@ -536,13 +536,24 @@ def main(argv: Optional[list] = None) -> int:
         },
         "normal_odds": normal_odds_meta(pool, weights),
         "evaluation": ev,
-        "config": {k: (str(v) if isinstance(v, Path) else v) for k, v in vars(args).items()},
+        "config": run_config(args),
     }
     (stage / "meta.json").write_text(json.dumps(meta, indent=1))
     write_report(meta, stage / "report.md")
     _replace_dir(stage, args.out)
     print((args.out / "report.md").read_text())
     return 0
+
+
+def run_config(args: argparse.Namespace) -> Dict:
+    """The run's arguments, with paths inside the repository written relative to it: the files are
+    committed and served, so they must not carry a machine's home directory."""
+    def show(v):
+        if not isinstance(v, Path):
+            return v
+        r = v.resolve()
+        return str(r.relative_to(ROOT)) if r.is_relative_to(ROOT) else str(v)
+    return {k: show(v) for k, v in vars(args).items()}
 
 
 def write_validation(args: argparse.Namespace, pool: D.Pool, weights: np.ndarray, history: Dict) -> None:
@@ -559,7 +570,7 @@ def write_validation(args: argparse.Namespace, pool: D.Pool, weights: np.ndarray
         "best_val_log_loss": best["val_log_loss"],
         "normal_odds_val_log_loss": epochs[0]["val_log_loss"],
         "epochs": epochs,
-        "config": {k: (str(v) if isinstance(v, Path) else v) for k, v in vars(args).items()},
+        "config": run_config(args),
     }
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "validation.json").write_text(json.dumps(out, indent=1))

@@ -1,0 +1,127 @@
+{
+ "created": "2026-12-06T00:07:04+00:00",
+ "feature_version": 4,
+ "tickers": [
+  "A",
+  "ACN",
+  "ALL",
+  "ALLE",
+  "AME",
+  "APTV",
+  "BAC",
+  "CDNS",
+  "DLR",
+  "DOW",
+  "EMR",
+  "FIX",
+  "GLW",
+  "HON",
+  "HUM",
+  "IDXX",
+  "IEF",
+  "IEX",
+  "INCY",
+  "IVE",
+  "KLAC",
+  "LIN",
+  "NTRS",
+  "NVDA",
+  "NXPI",
+  "OMC",
+  "PCAR",
+  "PSA",
+  "SLB",
+  "SO",
+  "TMUS",
+  "TSLA",
+  "UNH",
+  "VRSN",
+  "VTI",
+  "WDAY",
+  "XLP",
+  "XLV",
+  "YUM"
+ ],
+ "windows": {
+  "train": 110549,
+  "val": 35105
+ },
+ "normal_odds_weights": {
+  "normal_1m": 0.58,
+  "normal_3m": 0.76,
+  "beat_normal_1m": 0.58,
+  "beat_normal_3m": 0.51
+ },
+ "best_epoch": 1,
+ "best_val_log_loss": 0.6697158366441727,
+ "normal_odds_val_log_loss": 0.6709196120500565,
+ "epochs": [
+  {
+   "epoch": 0,
+   "val_log_loss": 0.6709196120500565,
+   "val_range_vol_loss": 0.22159362733364107
+  },
+  {
+   "epoch": 1,
+   "train_loss": 1.4560150282389586,
+   "val_log_loss": 0.6697158366441727,
+   "val_range_vol_loss": 0.1908565849065781,
+   "seconds": 3.7
+  },
+  {
+   "epoch": 2,
+   "train_loss": 1.3745481324869393,
+   "val_log_loss": 0.7220785319805145,
+   "val_range_vol_loss": 0.20782700777053834,
+   "seconds": 3.1
+  },
+  {
+   "epoch": 3,
+   "train_loss": 1.2812007589783796,
+   "val_log_loss": 0.7808755338191986,
+   "val_range_vol_loss": 0.21468059718608856,
+   "seconds": 3.1
+  },
+  {
+   "epoch": 4,
+   "train_loss": 1.1939966213779825,
+   "val_log_loss": 0.8888720124959946,
+   "val_range_vol_loss": 0.23563137054443362,
+   "seconds": 3.1
+  },
+  {
+   "epoch": 5,
+   "train_loss": 1.1137583771558897,
+   "val_log_loss": 1.0030636489391327,
+   "val_range_vol_loss": 0.24456570148468018,
+   "seconds": 3.1
+  }
+ ],
+ "config": {
+  "universe": "kline_model/universe.txt",
+  "limit": 0,
+  "sample": 40,
+  "train_end": "2017-12-31",
+  "val_end": "2021-12-31",
+  "epochs": 12,
+  "patience": 4,
+  "epoch_samples": 400000,
+  "val_samples": 200000,
+  "baseline_samples": 300000,
+  "batch_size": 1024,
+  "lr": 0.0003,
+  "weight_decay": 0.01,
+  "d_model": 96,
+  "layers": 2,
+  "heads": 4,
+  "dropout": 0.2,
+  "w_quantile": 0.5,
+  "w_vol": 0.2,
+  "seed": 7,
+  "optimizer": "adamw",
+  "gpu_data": true,
+  "bf16": true,
+  "validate_only": true,
+  "out": "results/kline_sweep/wide"
+ }
+}

@@ -352,6 +352,28 @@ step up to the point where cluster training can start; each step was merged only
    the owner approves the final input list. **Done** (section 7, PRs #16-#17; the owner waived approval).
 4. **Small sweep** on 20-40 tickers to pick settings (validation only): `scripts/sbatch_kline_sweep.sh`.
    Rule, fixed before it runs: take the setting with the lowest best validation log loss; if every
-   setting's best epoch is 0 (none beats the normal odds), keep the defaults.
+   setting's best epoch is 0 (none beats the normal odds), keep the defaults. **Done 2026-12-06**
+   (`results/kline_sweep/`, 40 tickers drawn, 39 after the history filter): only `wide` (`--d-model 96`) beat the
+   normal odds, val log loss 0.66972 vs 0.67092; the other five stayed at epoch 0. By the rule, `wide` won.
 5. **One full cluster run** (`scripts/sbatch_kline.sh` plus the sweep's flags). The honesty gate on
-   2022+ decides what reaches the site.
+   2022+ decides what reaches the site. **Done 2026-12-06** (`sbatch --mem=96G scripts/sbatch_kline.sh
+   --d-model 96`; 506 tickers trained, 500 served; `saved_models/kline/report.md`). Validation picked
+   epoch 0, so the model's odds equal the normal odds and every probability gate failed:
+
+   | Outcome | Horizon | Brier (= normal odds) | Brier logistic | ECE | AUC | Gate |
+   | --- | --- | ---: | ---: | ---: | ---: | --- |
+   | up | 1m | 0.25090 | 0.25063 | 0.0430 | 0.474 | fail |
+   | up | 3m | 0.25067 | 0.25050 | 0.0608 | 0.483 | fail |
+   | beat | 1m | 0.25044 | 0.24977 | 0.0259 | 0.505 | fail |
+   | beat | 3m | 0.25087 | 0.25017 | 0.0451 | 0.517 | fail |
+
+   The likely range covered 78.9% (1m) and 80.5% (3m) of test outcomes, and the volatility forecast's
+   error was 0.254 against 0.283 for "same as last year" and 0.279 for the typical ratio (win share
+   1.00): both pass and are shown. Blending with the pooled rate lowered the normal odds' test ECE from
+   0.053/0.079 (first full run) to 0.043/0.061, still above 0.03; when they said 60-65% for 1 month,
+   50.6% went up. The logistic baseline's Brier is slightly below the normal odds' on all four rows; it
+   is a reference, not gated or served, and the test period has now been seen, so choosing it
+   from these numbers would be tuning on test.
+
+The cluster account ends about 2026-12-30 and will not be renewed; the model is committed in
+`saved_models/kline/` so the site does not depend on it.

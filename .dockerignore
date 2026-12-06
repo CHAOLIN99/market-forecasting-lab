@@ -1,5 +1,7 @@
-# Send only the API code to the Docker build; data/, saved_models/, .venv and web/ stay out.
+# Send only the API code and the served model to the Docker build; data/, .venv and web/ stay out.
 *
 !api/
 !kline_model/
+!saved_models/kline/model.onnx
+!saved_models/kline/meta.json
 **/__pycache__

@@ -81,14 +81,14 @@ The site (static files) goes on GitHub Pages and the API on Render, because Page
 
 The workflow builds with `--base /<repository>/` and `VITE_API_BASE=$API_BASE`, so the browser calls the API directly. Render's free plan sleeps after about 15 idle minutes, so the first page load after a pause can take close to a minute.
 
-To run the API in Docker instead of a local Python environment, build the image from the repository root ([Dockerfile](Dockerfile); `.dockerignore` sends only `api/` and `kline_model/`):
+To run the API in Docker instead of a local Python environment, build the image from the repository root ([Dockerfile](Dockerfile); `.dockerignore` sends only `api/`, `kline_model/` and the served model's `model.onnx` and `meta.json`):
 
 ```bash
 docker build -t candle-compass-api .
 docker run --rm -p 8000:8000 -e ALLOWED_ORIGINS=http://localhost:5173 candle-compass-api
 ```
 
-It uses yfinance unless you pass `-e PRICE_PROVIDER=tiingo -e TIINGO_API_KEY=...`. The image has no `saved_models/kline`, so the up/down model shows as not deployed.
+It uses yfinance unless you pass `-e PRICE_PROVIDER=tiingo -e TIINGO_API_KEY=...`. The image includes the committed model in `saved_models/kline/`.
 
 To check a Pages-style build locally, build with `VITE_API_BASE=http://127.0.0.1:8000 npx vite build --base /market-forecasting-lab/` in `web/`, run the API with `ALLOWED_ORIGINS=http://localhost:4173`, and serve the build from a folder named `market-forecasting-lab` on port 4173. This repository sits in OneDrive, which sometimes renames `web/dist/assets` to `assets 2` after a rebuild; if a local build shows a blank page, rename it back. Builds on GitHub are not affected.
 
@@ -152,9 +152,18 @@ python -m kline_model.sweep results/kline_sweep   # compare sweep settings by va
 2. GPU check (a few minutes; the BF16 and on-device paths have only run on CPU/MPS so far): `sbatch scripts/sbatch_kline.sh --sample 25 --epochs 1 --epoch-samples 20000 --validate-only --out results/kline_gpu_check`. The log in `slurm_logs/` should print `device cuda` and write `results/kline_gpu_check/validation.json`.
 3. Sweep: `sbatch scripts/sbatch_kline_sweep.sh` (6 array tasks, 40 tickers drawn with seed 0, validation only), then `python -m kline_model.sweep results/kline_sweep`. Take the setting with the lowest validation log loss; if every row's best epoch is 0, keep the defaults (the rule in plan section 14).
 4. Full run: `sbatch scripts/sbatch_kline.sh` plus the winning flags, e.g. `sbatch scripts/sbatch_kline.sh --optimizer muon`. It writes `saved_models/kline/` (model.onnx, model.pt, meta.json, report.md) only after the export is checked.
-5. Read `saved_models/kline/report.md` and copy `saved_models/kline/` back to your machine. A local API loads it automatically (or from `KLINE_MODEL_DIR`) and runs it with onnxruntime, with no PyTorch on the web server. How a model reaches the deployed site is not decided yet: the commit check refuses `.onnx` and `.pt` files.
+5. Read `saved_models/kline/report.md` and copy `saved_models/kline/` back to your machine. The API loads it automatically (or from `KLINE_MODEL_DIR`) and runs it with onnxruntime, with no PyTorch on the web server. To put it on the site, commit `model.onnx`, `meta.json` and `report.md` in `saved_models/kline/` (the commit check allows only that `model.onnx` and refuses `model.pt`, a pickle); Render rebuilds the API from `main`.
 
-Read `saved_models/kline/report.md` before trusting anything. It lists, per horizon:
+**Training without the cluster.** Running the site needs no training: the committed model, Tiingo prices and FRED series are all it uses. To retrain later on a Mac (CPU or Apple GPU), drop the CUDA-only flags:
+
+```bash
+python -m kline_model.data --refresh        # update data/universe/ (needs internet)
+python -m kline_model.train --d-model 96 --out /tmp/kline_full   # then compare its report.md with the committed one
+```
+
+Copy the folder into `saved_models/kline/` only if you mean to serve it. The cluster full run took under 2 minutes on one A100; a full-size run on a Mac has not been timed.
+
+Read `saved_models/kline/report.md` before trusting anything (the committed one is from the 2026-12-06 cluster run: the up/down and beat odds failed the gate on both horizons, so the site shows the normal odds; the likely range and the volatility forecast passed). It lists, per horizon:
 
 - the test Brier and log loss next to the normal odds and a logistic-regression baseline
 - the calibration table ("when the model said 55–60%, X% went up")
