@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 
 from kline_model import features as F
-from kline_model.evaluate import NORMAL_CLIP
+from kline_model.bootstrap import NORMAL_CLIP
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DIR = ROOT / "saved_models" / "kline"

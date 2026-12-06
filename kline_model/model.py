@@ -18,7 +18,7 @@ import torch
 from torch import nn
 
 from kline_model import features as F
-from kline_model.evaluate import NORMAL_CLIP
+from kline_model.bootstrap import NORMAL_CLIP
 
 QUANTILES = (0.1, 0.5, 0.9)
 

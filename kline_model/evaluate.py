@@ -26,9 +26,6 @@ MAX_ECE = 0.03
 RANGE_COVERAGE = (0.74, 0.86)  # the 10th-90th percentile band must hold ~80% of outcomes
 DISPLAY_BINS = [0.0, 0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 1.0001]
 EPS = 1e-6
-# Normal odds are kept inside [NORMAL_CLIP, 1 - NORMAL_CLIP] wherever they are a prior or a baseline,
-# so the model and the normal odds it is scored against use the same value.
-NORMAL_CLIP = 0.02
 
 
 def logit(p: np.ndarray) -> np.ndarray:
