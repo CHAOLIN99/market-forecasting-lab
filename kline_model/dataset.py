@@ -45,6 +45,7 @@ class Pool:
     ret_z: np.ndarray               # (N, H)
     logvol: np.ndarray              # (N,)
     dates: np.ndarray               # (N,) datetime64[D]
+    end_known: np.ndarray           # (N,) datetime64[D]; 63-day outcome date, NaT when that bar is past the ticker
     ticker_id: np.ndarray           # (N,) int
     tickers: List[str]
     own: np.ndarray                 # (N, 2H) the stock's own normal-odds rates (RATES before blending)
@@ -144,6 +145,7 @@ def build_pool(
         ret_z=np.concatenate(parts["rz"]),
         logvol=np.concatenate(parts["lv"]),
         dates=all_dates,
+        end_known=end_known,
         ticker_id=tid,
         tickers=tickers,
         own=scalars[:, F.RATE_COLS] + 0.5,
