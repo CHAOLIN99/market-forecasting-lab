@@ -435,8 +435,8 @@ table.heat td { font-weight: 600; border: 2px solid var(--surface); border-radiu
 }
 @media (max-width: 400px) {
   .topbar { padding: 0.6rem 0.65rem; }
-  .layout { padding: 0.65rem; gap: 0.75rem; }
-  .card { padding: 0.85rem 0.6rem; }
+  .layout { padding: 0.6rem; gap: 0.75rem; }
+  .card { padding: 0.85rem 0.5rem; }
   .nav a { padding: 0.35rem 0.4rem; }
 }
 @media (pointer: coarse) {
