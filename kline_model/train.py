@@ -288,8 +288,16 @@ def evaluate_all(model: KLineNet, pool: D.Pool, dev: torch.device, args: argpars
     """Calibration and gates use served tickers only, so the verdict matches what the site can show."""
     va = D.served_rows(pool, pool.splits["val"], served)
     te = D.served_rows(pool, pool.splits["test"], served)
-    # One forward pass for validation and test. The range uses the 2018+ slice of it: training-period
-    # quantiles are too narrow because the network fit them in-sample.
+    # Fit rows start the day after train end (same cut as validation: dates > train_end). Training-period
+    # quantiles are too narrow because the network fit them in-sample. Score years start after val end.
+    train_end = np.datetime64(args.train_end, "D")
+    fit_from = train_end + np.timedelta64(1, "D")
+    val_end = datetime.strptime(args.val_end, "%Y-%m-%d").date()
+    if (val_end.month, val_end.day) != (12, 31):
+        raise ValueError(
+            f"walk-forward range scores whole calendar years; --val-end must be 31 December, got {args.val_end}"
+        )
+    first_year = val_end.year + 1
     rows = np.concatenate([va, te])
     pred = predict(model, pool, rows, dev)
     n_va = len(va)
@@ -301,7 +309,7 @@ def evaluate_all(model: KLineNet, pool: D.Pool, dev: torch.device, args: argpars
     tr = pool.splits["train"]
     tr_rows = rng.choice(tr, size=min(len(tr), args.baseline_samples), replace=False)
     X = {"train": summary_matrix(pool, tr_rows), "val": summary_matrix(pool, va), "test": summary_matrix(pool, te)}
-    use = pool.dates[rows] >= np.datetime64("2018-01-01")
+    use = pool.dates[rows] >= fit_from
     idx = rows[use]
     quant = pred["quant"][use]
     sig = pool.scalars[idx, 0]
@@ -312,12 +320,12 @@ def evaluate_all(model: KLineNet, pool: D.Pool, dev: torch.device, args: argpars
         y[np.isnan(pool.up[idx, j])] = np.nan  # same rows the up/down gate treats as known
         wf = E.walk_forward_range(
             quant[:, j, 0], quant[:, j, 1], quant[:, j, 2], y, sig,
-            pool.dates[idx], pool.end_known[idx], first_year=2022,
+            pool.dates[idx], pool.end_known[idx], fit_from=fit_from, first_year=first_year,
         )
         calibration[key] = {
             "adjustment_scale": a_up, "beat_adjustment_scale": a_beat,
             "range": wf["bands"],
-            "range_fit": {"from": "2018-01-01", "outcomes_known_by": wf["outcomes_known_by"]},
+            "range_fit": {"from": str(fit_from), "outcomes_known_by": wf["outcomes_known_by"]},
         }
         res = results["up"][key]
         if wf["years"]:
