@@ -142,11 +142,78 @@ def test_every_card_gets_the_same_normal_odds():
     main._one_normal_odds(ran)
     assert {k: (v["prob_up"], v["source"]) for k, v in ran["normal_odds"].items()} == {
         "1m": (0.6, "blend"), "3m": (0.62, "blend")}
+    assert all(v["test_check"] is None for v in ran["normal_odds"].values())
     for model in ({"status": "not_covered"}, {"status": "not_deployed"}, {"status": "unavailable"}):
         other = page(model)
         main._one_normal_odds(other)
         assert {k: (v["prob_up"], v["source"]) for k, v in other["normal_odds"].items()} == {
             "1m": (0.59, "history"), "3m": (0.63, "history")}
+        assert all(v["test_check"] is None for v in other["normal_odds"].values())
+
+
+def test_normal_odds_test_check_picks_bin_and_skips_thin_ones():
+    # Display-only: copies the matching test-period bin; never changes the served probability.
+    from api import main
+
+    bins = [
+        {"from": 0.5, "to": 0.55, "count": 2000, "avg_pred": 0.52, "actual_up": 0.51},
+        {"from": 0.55, "to": 0.6, "count": 5000, "avg_pred": 0.57, "actual_up": 0.54},
+        {"from": 0.6, "to": 0.65, "count": 3000, "avg_pred": 0.61, "actual_up": 0.506},
+        {"from": 0.65, "to": 1.0, "count": 69, "avg_pred": 0.66, "actual_up": 0.04},
+    ]
+    trained = {"val_end": "2021-12-31", "test_last_date": "2026-12-04"}
+
+    def page(prob_up, reliability=bins):
+        return {
+            "model": {
+                "status": "ok",
+                "trained": trained,
+                "horizons": {
+                    "1m": {
+                        "normal_odds": prob_up,
+                        "test": {"normal_reliability": reliability},
+                    },
+                    "3m": {"normal_odds": 0.5, "test": {"normal_reliability": []}},
+                },
+            },
+            "normal_odds": {
+                "1m": {"n": 100, "prob_up": 0.99, "range": {}},
+                "3m": {"n": 90, "prob_up": 0.99, "range": {}},
+            },
+        }
+
+    mid = page(0.61)
+    main._one_normal_odds(mid)
+    # Blend replaces the history figure; test_check must not rewrite it (e.g. to actual_up).
+    assert mid["normal_odds"]["1m"]["prob_up"] == 0.61
+    assert mid["normal_odds"]["1m"]["test_check"] == {
+        "from": 0.6, "to": 0.65, "actual_up": 0.506, "count": 3000,
+        "test_from": "2022-01-01", "test_to": "2026-12-04",
+    }
+    assert mid["normal_odds"]["1m"]["prob_up"] != mid["normal_odds"]["1m"]["test_check"]["actual_up"]
+
+    # Inclusive upper edge of the last bin; count < 1000 → no quote.
+    edge = page(1.0)
+    main._one_normal_odds(edge)
+    assert edge["normal_odds"]["1m"]["prob_up"] == 1.0
+    assert edge["normal_odds"]["1m"]["test_check"] is None
+
+    fat_last = [
+        {"from": 0.5, "to": 0.9, "count": 100, "avg_pred": 0.7, "actual_up": 0.6},
+        {"from": 0.9, "to": 1.0, "count": 1500, "avg_pred": 0.95, "actual_up": 0.92},
+    ]
+    at_one = page(1.0, fat_last)
+    main._one_normal_odds(at_one)
+    assert at_one["normal_odds"]["1m"]["test_check"]["from"] == 0.9
+    assert at_one["normal_odds"]["1m"]["test_check"]["to"] == 1.0
+
+    history = page(0.61)
+    history["model"] = {"status": "not_covered"}
+    history["normal_odds"]["1m"]["prob_up"] = 0.59
+    main._one_normal_odds(history)
+    assert history["normal_odds"]["1m"]["source"] == "history"
+    assert history["normal_odds"]["1m"]["prob_up"] == 0.59
+    assert history["normal_odds"]["1m"]["test_check"] is None
 
 
 @pytest.mark.parametrize("bad", ["a b", "ABCDEFGHIJKL", "-ABC", "A$B"])

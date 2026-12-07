@@ -1,6 +1,7 @@
 import type { Analysis } from '../api'
 import { pct } from '../format'
 import { Term } from './Term'
+import { TestCheckLine } from './TestCheckLine'
 
 type Source = 'model' | 'similar' | 'normal'
 
@@ -94,6 +95,9 @@ export function AtAGlance({ data }: { data: Analysis }) {
               </>
             )}
           </p>
+          {odds.source === 'normal' && data.normal_odds['1m'].test_check && (
+            <TestCheckLine check={data.normal_odds['1m'].test_check} />
+          )}
           <More to="odds-title">See how we know</More>
         </div>
       </div>

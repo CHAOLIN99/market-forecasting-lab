@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Analysis, HorizonKey, Range, TrackHorizon } from '../api'
 import { pct, longDate } from '../format'
 import { Term } from './Term'
+import { TestCheckLine } from './TestCheckLine'
 
 function verdict(tr: TrackHorizon | undefined): { tone: 'ok' | 'warn'; text: string } {
   if (!tr || !tr.available || tr.skill === null || tr.skill === undefined) {
@@ -140,6 +141,7 @@ export function OddsCard({ data }: { data: Analysis }) {
               </div>
             </div>
           )}
+          {normal.test_check && <TestCheckLine check={normal.test_check} />}
           <OddsBar prob={lead || normal.prob_up === null ? sim.prob_up : normal.prob_up} normal={lead ? normal.prob_up : null} />
           <div className="odds-legend">
             <span><i className="dot up-bg" /> higher</span>
@@ -168,13 +170,16 @@ export function OddsCard({ data }: { data: Analysis }) {
           )}
         </>
       ) : (
-        <p className="muted">
-          {data.similar_odds.reason ??
-            'Not enough comparable history for this time horizon. Showing the normal odds only:'}{' '}
-          {normal.source === 'blend'
-            ? `Its normal odds of being higher after ${label}: ${pct(normal.prob_up)} (its last 10 years blended with the average of the stocks our model covers).`
-            : `This stock was higher after ${label} in ${pct(normal.prob_up)} of past periods (up to 25 years of history).`}
-        </p>
+        <>
+          <p className="muted">
+            {data.similar_odds.reason ??
+              'Not enough comparable history for this time horizon. Showing the normal odds only:'}{' '}
+            {normal.source === 'blend'
+              ? `Its normal odds of being higher after ${label}: ${pct(normal.prob_up)} (its last 10 years blended with the average of the stocks our model covers).`
+              : `This stock was higher after ${label} in ${pct(normal.prob_up)} of past periods (up to 25 years of history).`}
+          </p>
+          {normal.test_check && <TestCheckLine check={normal.test_check} />}
+        </>
       )}
       {!(sim && sim.available && sim.prob_up !== undefined) && verdictBox}
 
