@@ -251,7 +251,8 @@ def _range_example():
 
 def test_walk_forward_pooled_coverage_counts_scored_rows():
     lo, mid, hi, y, sig, dates, end = _range_example()
-    got = E.walk_forward_range(lo, mid, hi, y, sig, dates, end, first_year=2022)
+    fit_from = np.datetime64("2018-01-01")
+    got = E.walk_forward_range(lo, mid, hi, y, sig, dates, end, fit_from=fit_from, first_year=2022)
     # 2022: 0, 0 inside [-1.1, 1.1] and 5 outside -> 2/3. 2023: 0 inside and 2 outside -> 1/2.
     assert got["years"][2022]["bands"]["lower"] == pytest.approx([1.1] * 5)
     assert got["years"][2022]["bands"]["upper"] == pytest.approx([1.1] * 5)
@@ -264,19 +265,33 @@ def test_walk_forward_pooled_coverage_counts_scored_rows():
 
 def test_walk_forward_range_ignores_outcomes_unknown_at_the_cutoff():
     lo, mid, hi, y, sig, dates, end = _range_example()
-    base = E.walk_forward_range(lo, mid, hi, y, sig, dates, end, first_year=2022)
+    fit_from = np.datetime64("2018-01-01")
+    base = E.walk_forward_range(lo, mid, hi, y, sig, dates, end, fit_from=fit_from, first_year=2022)
     poisoned = y.copy()
     late = end >= np.datetime64("2022-01-01")
     assert late.any()
     poisoned[late] = 1e6
-    got = E.walk_forward_range(lo, mid, hi, poisoned, sig, dates, end, first_year=2022)
+    got = E.walk_forward_range(lo, mid, hi, poisoned, sig, dates, end, fit_from=fit_from, first_year=2022)
     for side in ("sigma_edges", "lower", "upper"):
         np.testing.assert_allclose(got["years"][2022]["bands"][side], base["years"][2022]["bands"][side])
+    # 2022 scored rows (outcomes known in 2023-04) must not enter the January 2023 fit
+    leak = y.copy()
+    scored_2022 = (
+        (dates >= np.datetime64("2022-01-01"))
+        & (dates < np.datetime64("2023-01-01"))
+        & (end >= np.datetime64("2023-01-01"))
+    )
+    assert scored_2022.any()
+    leak[scored_2022] = 1e6
+    got_2023 = E.walk_forward_range(lo, mid, hi, leak, sig, dates, end, fit_from=fit_from, first_year=2022)
+    for side in ("sigma_edges", "lower", "upper"):
+        np.testing.assert_allclose(got_2023["years"][2023]["bands"][side], base["years"][2023]["bands"][side])
 
 
 def test_walk_forward_range_ignores_rows_before_2018():
     lo, mid, hi, y, sig, dates, end = _range_example()
-    base = E.walk_forward_range(lo, mid, hi, y, sig, dates, end, first_year=2022)
+    fit_from = np.datetime64("2018-01-01")
+    base = E.walk_forward_range(lo, mid, hi, y, sig, dates, end, fit_from=fit_from, first_year=2022)
     n = 20
     # end_known is before 2022, so a missing date filter would let these dominate the 2022 quantiles
     early = np.datetime64("2016-06-01")
@@ -288,6 +303,7 @@ def test_walk_forward_range_ignores_rows_before_2018():
         np.concatenate([sig, np.linspace(-1, 4, n)]),
         np.concatenate([dates, np.full(n, early)]),
         np.concatenate([end, np.full(n, np.datetime64("2016-09-01"))]),
+        fit_from=fit_from,
         first_year=2022,
     )
     assert got["coverage"] == pytest.approx(base["coverage"])
@@ -434,8 +450,9 @@ def test_gates_use_served_tickers_and_skip_no_beat_labels():
     n = 4500
     frames = {"AAA": synthetic(n, 1), "BBB": synthetic(n, 2), "CCC": synthetic(n, 3)}
     m, ctx = market_and_context(n)
-    pool = D.build_pool(frames, m, ctx, str(m.index[2500].date()), str(m.index[3500].date()), no_beat={"BBB"})
-    args = argparse.Namespace(seed=0, baseline_samples=2000)
+    train_end, val_end = "2019-12-31", "2023-12-31"
+    pool = D.build_pool(frames, m, ctx, train_end, val_end, no_beat={"BBB"})
+    args = argparse.Namespace(seed=0, baseline_samples=2000, train_end=train_end, val_end=val_end)
     cpu = T.torch.device("cpu")
     ev = T.evaluate_all(KLineNet().eval(), pool, cpu, args, served={"AAA", "BBB"})
     te = pool.splits["test"]
