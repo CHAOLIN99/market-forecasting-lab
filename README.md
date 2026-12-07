@@ -31,6 +31,7 @@ An interactive website (React + FastAPI) for people with no investing experience
 - **Learn the basics:** a short primer (what a stock is, how to read a candle, how to use the site, honest truths) with the method details folded away.
 - **Usability:** layout follows Figma's UI design principles (hierarchy, progressive disclosure, consistency, 24 px minimum touch targets, plain button labels). Press `/` to jump to search.
 - **Light and dark mode** in one palette: sage `#5D866C`, sand `#C2A68C`, linen `#E6D8C3` and ivory `#F5F5F0`.
+- **Favicon:** the bank emoji from Twemoji (CC-BY 4.0), via favicon.io.
 
 The original research pipeline (per-ticker next-day forecasting) is described from section 1 on. The deep-learning up/down model is described in [Up/down model](#updown-model-deep-learning).
 
