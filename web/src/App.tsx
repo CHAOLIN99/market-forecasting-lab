@@ -135,13 +135,15 @@ export default function App() {
     <div className="app">
       <a className="skip" href="#main">Skip to content</a>
       <header className="topbar">
-        <a className="brand" href="#/">
-          <img src={`${import.meta.env.BASE_URL}apple-touch-icon.png`} alt="" width={26} height={26} />
-          <span>Candle Compass</span>
-        </a>
-        <button type="button" className="icon-btn theme-toggle" onClick={toggle} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>
-          {theme === 'dark' ? '☀' : '☾'}
-        </button>
+        <div className="brand-cluster">
+          <a className="brand" href="#/">
+            <img src={`${import.meta.env.BASE_URL}apple-touch-icon.png`} alt="" width={26} height={26} />
+            <span>Candle Compass</span>
+          </a>
+          <button type="button" className="icon-btn theme-toggle" onClick={toggle} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>
+            {theme === 'dark' ? '☀' : '☾'}
+          </button>
+        </div>
         <SearchBox onPick={(s) => go(`/stock/${s}`)} />
         <nav className="nav" aria-label="Main">
           <a href="#/compare" className={route.page === 'compare' ? 'on' : ''} aria-current={route.page === 'compare' ? 'page' : undefined}>

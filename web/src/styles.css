@@ -127,6 +127,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border);
 }
+.brand-cluster { display: flex; align-items: center; gap: 0.1rem; flex-shrink: 0; }
 .brand { display: flex; align-items: center; gap: 0.5rem; font-weight: 700; color: var(--text); white-space: nowrap; }
 .brand:hover { text-decoration: none; }
 .theme-toggle { flex-shrink: 0; }
@@ -245,7 +246,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .glance-more { align-self: flex-start; margin-top: 0.4rem; min-height: 28px; padding: 0.2rem 0; border: none; background: none; color: var(--accent); font-weight: 600; font-size: 0.85rem; }
 .glance-more:hover { text-decoration: underline; }
 .glance-note { margin-top: 0.5rem; }
-.test-check { margin: 0.35rem 0 0.75rem; }
+.test-check { margin: 0.35rem 0 1rem; }
 .test-check-link { padding: 0; border: none; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 .test-check-link:hover { color: var(--accent); }
 
@@ -448,6 +449,8 @@ table.heat td { font-weight: 600; border: 2px solid var(--surface); border-radiu
 }
 @media (pointer: coarse) {
   .icon-btn { min-height: 44px; min-width: 44px; }
+  /* Match the theme control height so their bounding-box tops stay aligned. */
+  .brand { min-height: 44px; }
   .segmented button { min-height: 44px; padding: 0.45rem 0.85rem; }
   .chip { min-height: 44px; padding: 0.35rem 0.85rem; }
   .glance-more { min-height: 44px; padding: 0.5rem 0; }
