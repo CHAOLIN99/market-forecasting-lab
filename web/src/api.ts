@@ -218,4 +218,5 @@ export const api = {
     getJSON<{ results: SearchHit[] }>(`/api/search?q=${encodeURIComponent(q)}`, signal),
   compare: (symbols: string[], signal?: AbortSignal) =>
     getJSON<Comparison>(`/api/compare?tickers=${encodeURIComponent(symbols.join(','))}`, signal),
+  health: (signal?: AbortSignal) => getJSON<{ ok: boolean }>('/api/health', signal),
 }

@@ -59,6 +59,26 @@ test('stock page shows the chart, risk and odds', async ({ page }) => {
   await noAdviceWords(page)
 })
 
+const WAKING_UP = /server naps when nobody is using it and is waking up/
+
+test('stock page shows a waking-up note when the API is slow', async ({ page }) => {
+  await page.route('**/api/analyze/**', async (route) => {
+    await new Promise((r) => setTimeout(r, 5000))
+    await route.continue()
+  })
+  await page.goto('./#/stock/AAPL')
+  const status = page.getByRole('status')
+  await expect(status).toContainText(WAKING_UP, { timeout: 8000 })
+  await expect(page.getByRole('heading', { name: 'Price chart' })).toBeVisible({ timeout: 15000 })
+  await expect(page.locator('main')).not.toContainText(WAKING_UP)
+})
+
+test('stock page does not show the waking-up note on a normal load', async ({ page }) => {
+  await page.goto('./#/stock/AAPL')
+  await expect(page.getByRole('heading', { name: 'At a glance' })).toBeVisible()
+  await expect(page.locator('main')).not.toContainText(WAKING_UP)
+})
+
 test('the benchmark is not compared with itself', async ({ page }) => {
   await page.goto('./#/stock/SPY')
   await expect(page.getByRole('heading', { name: 'How risky is it?' })).toBeVisible()
