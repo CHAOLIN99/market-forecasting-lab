@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { Term } from '../components/Term'
 import { GLOSSARY } from '../glossary'
 
 function CandleDiagram() {
@@ -96,6 +97,28 @@ export function LearnPage() {
           <li><strong>Higher possible returns come with bigger swings.</strong> A stock that can double can also halve.</li>
           <li><strong>Spread your money out.</strong> Many beginners start with a low-cost index fund, then add individual stocks they understand.</li>
           <li><strong>Only invest money you won't need soon,</strong> and keep an emergency fund in savings first.</li>
+        </ul>
+      </section>
+
+      <section className="card">
+        <h2>5. What this site can't do</h2>
+        <ul className="truths">
+          <li>
+            The model learned only from companies that are big and still listed today. Companies that shrank or disappeared aren't in
+            it, which makes the past look kinder than it was.
+          </li>
+          <li>
+            The <Term k="likely_range">likely range</Term> is a rough guide. For the bumpiest stocks it misses more often than for
+            steady ones.
+          </li>
+          <li>
+            The model's own odds appear only where it passed its test; when it fails, you see the{' '}
+            <Term k="normal_odds">normal odds</Term> instead. Currently that's most or all of the time.
+          </li>
+          <li>
+            Prices come from Yahoo Finance and can be late or occasionally wrong. This is a personal learning project, not a financial
+            service.
+          </li>
         </ul>
       </section>
 
