@@ -87,5 +87,6 @@ test('learn page explains the basics', async ({ page }) => {
   await page.goto('./#/learn')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Learn the basics')
   await expect(page.getByRole('heading', { name: '1. What is a stock?' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: "5. What this site can't do" })).toBeVisible()
   await noAdviceWords(page)
 })
