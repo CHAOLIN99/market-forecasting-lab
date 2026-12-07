@@ -26,6 +26,14 @@ test('home page offers search and examples', async ({ page }) => {
   await noAdviceWords(page)
 })
 
+test('favicon link returns HTTP 200', async ({ page, request }) => {
+  await page.goto('./')
+  const href = await page.locator('link[rel="icon"]').first().getAttribute('href')
+  expect(href).toBeTruthy()
+  const res = await request.get(new URL(href!, page.url()).toString())
+  expect(res.status()).toBe(200)
+})
+
 test('searching by name opens the stock page', async ({ page }) => {
   await page.goto('./')
   await page.getByLabel('Which company are you curious about?').fill('apple')
