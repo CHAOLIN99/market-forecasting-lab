@@ -2,6 +2,16 @@
 
 export type HorizonKey = '1m' | '3m'
 
+/** Test-period bin for the normal odds when the model covers the stock. */
+export interface TestCheck {
+  from: number
+  to: number
+  actual_up: number
+  count: number
+  test_from: string
+  test_to: string
+}
+
 export interface Range {
   p10: number | null
   p50: number | null
@@ -161,7 +171,17 @@ export interface Analysis {
   indicators: { time: string[] } & Record<string, (number | null)[]>
   patterns: { markers: PatternMarker[]; stats: PatternStat[] }
   // source 'blend': the model's normal odds (own 10 years + covered-stock average); 'history': whole history
-  normal_odds: Record<HorizonKey, { n: number; prob_up: number | null; range: Range; source: 'blend' | 'history' }>
+  normal_odds: Record<
+    HorizonKey,
+    {
+      n: number
+      prob_up: number | null
+      range: Range
+      source: 'blend' | 'history'
+      /** Test-period bin for this figure when the model covers the stock; null if too thin or whole-history. */
+      test_check: TestCheck | null
+    }
+  >
   similar_odds: { available: boolean; reason?: string; horizons?: Record<HorizonKey, SimilarHorizon> }
   similar_examples: SimilarExample[]
   today_path: (number | null)[]

@@ -1,6 +1,8 @@
 import type { Analysis } from '../api'
 import { pct } from '../format'
+import { jump } from '../hooks'
 import { Term } from './Term'
+import { TestCheckLine } from './TestCheckLine'
 
 type Source = 'model' | 'similar' | 'normal'
 
@@ -15,13 +17,6 @@ function monthOdds(d: Analysis): { prob: number | null; normal: number | null; s
     return { prob: sim.prob_up, normal, source: 'similar' }
   }
   return { prob: normal, normal, source: 'normal' }
-}
-
-function jump(id: string) {
-  const el = document.getElementById(id)
-  if (!el) return
-  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
 }
 
 function More({ to, children }: { to: string; children: string }) {
@@ -94,6 +89,9 @@ export function AtAGlance({ data }: { data: Analysis }) {
               </>
             )}
           </p>
+          {odds.source === 'normal' && data.normal_odds['1m'].test_check && (
+            <TestCheckLine check={data.normal_odds['1m'].test_check} />
+          )}
           <More to="odds-title">See how we know</More>
         </div>
       </div>

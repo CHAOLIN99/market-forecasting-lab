@@ -81,6 +81,13 @@ export const go = (path: string) => {
   window.location.hash = path
 }
 
+export function jump(id: string) {
+  const el = document.getElementById(id)
+  if (!el) return
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+}
+
 export type Theme = 'light' | 'dark'
 const THEME_KEY = 'cc.theme'
 

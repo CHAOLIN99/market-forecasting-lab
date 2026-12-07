@@ -170,17 +170,51 @@ def _model_forecast(ticker: str, df: pd.DataFrame, bench: pd.DataFrame | None) -
         return {"status": "unavailable", "message": "The model could not run for this stock."}
 
 
+def _test_check_for(
+    prob_up: float,
+    bins: List[Dict[str, Any]],
+    val_end: str | None,
+    test_last_date: str | None,
+) -> Dict[str, Any] | None:
+    """Pick the test-period reliability bin that contains prob_up. Display-only; never alters odds."""
+    if not bins or val_end is None or test_last_date is None:
+        return None
+    chosen: Dict[str, Any] | None = None
+    for i, b in enumerate(bins):
+        lo, hi = b["from"], b["to"]
+        # Last bin's upper edge is inclusive so a probability of exactly 1.0 still matches.
+        if lo <= prob_up < hi or (i == len(bins) - 1 and lo <= prob_up <= hi):
+            chosen = b
+            break
+    if chosen is None or chosen["count"] < 1000:
+        return None
+    test_from = (pd.Timestamp(val_end) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+    return {
+        "from": chosen["from"],
+        "to": chosen["to"],
+        "actual_up": chosen["actual_up"],
+        "count": chosen["count"],
+        "test_from": test_from,
+        "test_to": test_last_date,
+    }
+
+
 def _one_normal_odds(result: Dict[str, Any]) -> None:
     """Every card shows the same normal odds: the model's blend (the figure its test scored) when the
     model ran for this stock, otherwise the stock's whole-history rate from analysis.normal_odds."""
     m = result["model"]
+    trained = m.get("trained") or {}
     for key, no in result["normal_odds"].items():
         hz = m.get("horizons", {}).get(key) if m.get("status") == "ok" else None
         if hz is not None and hz.get("normal_odds") is not None:
             no["prob_up"] = hz["normal_odds"]
             no["source"] = "blend"
+            bins = (hz.get("test") or {}).get("normal_reliability") or []
+            no["test_check"] = _test_check_for(
+                no["prob_up"], bins, trained.get("val_end"), trained.get("test_last_date"))
         else:
             no["source"] = "history"
+            no["test_check"] = None
 
 
 def _analyze(ticker: str) -> Dict[str, Any]:

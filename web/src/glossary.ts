@@ -95,6 +95,7 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
   calibration: {
     term: 'Calibration error',
     short: 'How far the stated percentages were from what happened, on average. 0% means that when it said 60%, about 60% of those cases went up.',
+    long: 'The page also shows a plain-English “test check” under the normal odds when there were enough cases: on the untouched test years, when that figure fell in a given band (say 60–65%), how often stocks actually went higher. That check does not change the number shown; it only says how well the figure matched reality then.',
   },
   correlation: {
     term: 'Correlation',
