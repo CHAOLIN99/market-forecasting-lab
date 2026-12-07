@@ -116,6 +116,12 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKey)
   }, [])
 
+  // Keep the active chip visible in the horizontal watchlist strip (nearest, never smooth).
+  useEffect(() => {
+    if (!current) return
+    document.querySelector<HTMLElement>('.watchlist li.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+  }, [current, list])
+
   const dismissBanner = () => {
     setBanner(false)
     try {
@@ -129,10 +135,15 @@ export default function App() {
     <div className="app">
       <a className="skip" href="#main">Skip to content</a>
       <header className="topbar">
-        <a className="brand" href="#/">
-          <img src={`${import.meta.env.BASE_URL}apple-touch-icon.png`} alt="" width={26} height={26} />
-          <span>Candle Compass</span>
-        </a>
+        <div className="brand-cluster">
+          <a className="brand" href="#/">
+            <img src={`${import.meta.env.BASE_URL}apple-touch-icon.png`} alt="" width={26} height={26} />
+            <span>Candle Compass</span>
+          </a>
+          <button type="button" className="icon-btn theme-toggle" onClick={toggle} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>
+            {theme === 'dark' ? '☀' : '☾'}
+          </button>
+        </div>
         <SearchBox onPick={(s) => go(`/stock/${s}`)} />
         <nav className="nav" aria-label="Main">
           <a href="#/compare" className={route.page === 'compare' ? 'on' : ''} aria-current={route.page === 'compare' ? 'page' : undefined}>
@@ -141,9 +152,6 @@ export default function App() {
           <a href="#/learn" className={route.page === 'learn' ? 'on' : ''} aria-current={route.page === 'learn' ? 'page' : undefined}>
             Learn the basics
           </a>
-          <button type="button" className="icon-btn" onClick={toggle} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>
-            {theme === 'dark' ? '☀' : '☾'}
-          </button>
         </nav>
       </header>
 

@@ -93,7 +93,7 @@ export function ComparePage({ symbols }: { symbols: string[] }) {
             single pick{reduction !== null && <>: about <strong className="up">{pct(reduction)}</strong> smoother</>}.
           </p>
           {avgCorr != null && <p>
-            Average <Term k="correlation">correlation</Term>: <strong>{avgCorr.toFixed(2)}</strong>.{' '}
+            Average <Term k="correlation" after=":">correlation</Term> <strong>{avgCorr.toFixed(2)}</strong>.{' '}
             {avgCorr > 0.6
               ? 'Your picks tend to move together, so they give less protection from each other. Consider adding something different (another industry, or a broad index fund).'
               : avgCorr > 0.3

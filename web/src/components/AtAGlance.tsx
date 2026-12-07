@@ -48,7 +48,7 @@ export function AtAGlance({ data }: { data: Analysis }) {
                 $1,000 invested a year ago would be worth about ${Math.round(own).toLocaleString()} now
                 {bench !== undefined && b && (
                   <>
-                    {' '}(the <Term k="sp500">{b.name}</Term>: {pct(bench / 1000 - 1, 0, true)})
+                    {' '}(the <Term k="sp500" after=":">{b.name}</Term> {pct(bench / 1000 - 1, 0, true)})
                   </>
                 )}
                 .
@@ -64,7 +64,7 @@ export function AtAGlance({ data }: { data: Analysis }) {
           <h3>How bumpy is the ride?</h3>
           <p className="glance-big">{r.level}</p>
           <p className="small">
-            {ratio !== null && b && <>Swings about {ratio.toFixed(1)}× as much as the <Term k="sp500">{b.name}</Term>. </>}
+            {ratio !== null && b && <>Swings about {ratio.toFixed(1)}× as much as the <Term k="sp500" after=".">{b.name}</Term> </>}
             {r.max_drawdown_5y !== null && <>At its worst in the last 5 years it fell {pct(Math.abs(r.max_drawdown_5y))} from a peak.</>}
           </p>
           <More to="risk-title">See the risk details</More>
@@ -85,7 +85,7 @@ export function AtAGlance({ data }: { data: Analysis }) {
                 {data.normal_odds['1m'].source === 'blend'
                   ? 'How often it was higher a month later over the last 10 years, blended with similar large stocks'
                   : 'How often it was higher a month later in the past'}{' '}
-                (its <Term k="normal_odds">normal odds</Term>). Today's chart doesn't reliably change that.
+                (its <Term k="normal_odds" after=").">normal odds</Term> Today's chart doesn't reliably change that.
               </>
             )}
           </p>
