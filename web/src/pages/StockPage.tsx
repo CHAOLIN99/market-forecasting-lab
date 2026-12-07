@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, type Analysis } from '../api'
-import type { Theme } from '../hooks'
+import { useSlow, type Theme } from '../hooks'
 import { longDate, money, pct } from '../format'
 import { KLineChart } from '../components/KLineChart'
 import { OddsCard } from '../components/OddsCard'
@@ -43,6 +43,7 @@ export function StockPage({
     return hit ? { status: 'ok', data: hit } : { status: 'loading' }
   })
   const [attempt, setAttempt] = useState(0)
+  const waking = useSlow(state.status === 'loading')
 
   useEffect(() => {
     const hit = cached(symbol)
@@ -73,6 +74,12 @@ export function StockPage({
       <div className="page-state" role="status">
         <div className="spinner" aria-hidden="true" />
         <p>Reading {symbol}'s chart and searching its history…</p>
+        {waking && (
+          <p className="muted">
+            This is taking longer than usual. If nobody has used the site for a while, the server is waking up, which can
+            take up to a minute. The page will load by itself.
+          </p>
+        )}
       </div>
     )
   }

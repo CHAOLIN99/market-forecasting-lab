@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, type Comparison } from '../api'
 import { pct } from '../format'
+import { useSlow } from '../hooks'
 import { Term } from '../components/Term'
 
 function corrColor(v: number | null): string {
@@ -14,6 +15,7 @@ export function ComparePage({ symbols }: { symbols: string[] }) {
   const picks = symbols.slice(0, 10)
   const key = picks.join(',')
   const [state, setState] = useState<{ status: 'loading' | 'error' | 'ok'; data?: Comparison; message?: string }>({ status: 'loading' })
+  const waking = useSlow(state.status === 'loading' && picks.length >= 2)
 
   useEffect(() => {
     document.title = 'Compare my list · Candle Compass'
@@ -43,6 +45,12 @@ export function ComparePage({ symbols }: { symbols: string[] }) {
       <div className="page-state" role="status">
         <div className="spinner" aria-hidden="true" />
         <p>Comparing {picks.join(', ')}…</p>
+        {waking && (
+          <p className="muted">
+            This is taking longer than usual. If nobody has used the site for a while, the server is waking up, which can
+            take up to a minute. The page will load by itself.
+          </p>
+        )}
       </div>
     )
   }

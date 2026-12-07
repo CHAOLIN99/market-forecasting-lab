@@ -1,5 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
 
+/** True once `active` has stayed true for `ms`; resets when `active` goes false. */
+export function useSlow(active: boolean, ms = 4000): boolean {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    if (!active) {
+      setSlow(false)
+      return
+    }
+    const t = window.setTimeout(() => setSlow(true), ms)
+    return () => window.clearTimeout(t)
+  }, [active, ms])
+  return slow
+}
+
 const WATCHLIST_KEY = 'cc.watchlist.v1'
 // Well-known names a first-time visitor can recognise; also the starting watchlist.
 export const EXAMPLES = [
