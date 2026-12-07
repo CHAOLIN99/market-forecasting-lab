@@ -179,5 +179,43 @@ for (const vp of VIEWPORTS) {
       expect(removeBox!.height).toBeGreaterThanOrEqual(44)
       expect(rangeBox!.height).toBeGreaterThanOrEqual(44)
     })
+
+    // Phone-only: the theme-row and truncated-label fixes are for narrow touch layouts.
+    if (vp.width === 320 || vp.width === 375) {
+      test('theme button stays on the brand row', async ({ page }) => {
+        await page.goto('./#/stock/AAPL')
+        await expect(page.getByRole('heading', { name: 'At a glance' })).toBeVisible()
+        const brandEl = page.locator('.brand')
+        const themeEl = page.locator('.theme-toggle')
+        await expect(brandEl).toBeVisible()
+        await expect(themeEl).toBeVisible()
+        const brand = await brandEl.boundingBox()
+        const theme = await themeEl.boundingBox()
+        expect(brand).toBeTruthy()
+        expect(theme).toBeTruthy()
+        expect(Math.abs(theme!.y - brand!.y)).toBeLessThanOrEqual(4)
+      })
+
+      test('no up/down label is cut off', async ({ page }) => {
+        await page.goto('./#/stock/AAPL')
+        const model = page.locator('.model-card')
+        await expect(model).toBeVisible()
+
+        async function assertLabelsVisible() {
+          const labels = model.locator('.split-labels span')
+          await expect(labels).toHaveCount(2)
+          for (let i = 0; i < 2; i++) {
+            const label = labels.nth(i)
+            const fits = await label.evaluate((el) => el.scrollWidth <= el.clientWidth)
+            expect(fits).toBe(true)
+            await expect(label).toHaveText(/\d+%/)
+          }
+        }
+
+        await assertLabelsVisible()
+        await model.getByRole('button', { name: '3 months' }).click()
+        await assertLabelsVisible()
+      })
+    }
   })
 }
