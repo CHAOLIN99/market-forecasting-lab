@@ -64,7 +64,7 @@ export function AtAGlance({ data }: { data: Analysis }) {
           <h3>How bumpy is the ride?</h3>
           <p className="glance-big">{r.level}</p>
           <p className="small">
-            {ratio !== null && b && <>Swings about {ratio.toFixed(1)}× as much as the <Term k="sp500">{b.name}</Term>. </>}
+            {ratio !== null && b && <>Swings about {ratio.toFixed(1)}× as much as the <Term k="sp500">{b.name}.</Term> </>}
             {r.max_drawdown_5y !== null && <>At its worst in the last 5 years it fell {pct(Math.abs(r.max_drawdown_5y))} from a peak.</>}
           </p>
           <More to="risk-title">See the risk details</More>

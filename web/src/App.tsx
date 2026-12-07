@@ -116,6 +116,12 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKey)
   }, [])
 
+  // Keep the active chip visible in the horizontal watchlist strip (nearest, never smooth).
+  useEffect(() => {
+    if (!current) return
+    document.querySelector<HTMLElement>('.watchlist li.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+  }, [current, list])
+
   const dismissBanner = () => {
     setBanner(false)
     try {

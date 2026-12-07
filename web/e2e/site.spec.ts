@@ -126,3 +126,58 @@ test('learn page explains the basics', async ({ page }) => {
   await expect(page.getByRole('heading', { name: "5. What this site can't do" })).toBeVisible()
   await noAdviceWords(page)
 })
+
+const VIEWPORTS = [
+  { width: 320, height: 700 },
+  { width: 375, height: 812 },
+  { width: 768, height: 1024 },
+  { width: 1280, height: 800 },
+] as const
+
+const ROUTES = [
+  { path: '#/stock/AAPL', ready: 'At a glance' },
+  { path: '#/compare', ready: 'Compare my list' },
+  { path: '#/learn', ready: 'Learn the basics' },
+] as const
+
+for (const vp of VIEWPORTS) {
+  test.describe(`${vp.width}×${vp.height}`, () => {
+    // isMobile makes (pointer: coarse) match so the 44px touch CSS applies.
+    test.use({ viewport: vp, hasTouch: true, isMobile: true })
+
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript(() => {
+        localStorage.setItem(
+          'cc.watchlist.v1',
+          JSON.stringify(['SPY', 'AAPL', 'MSFT', 'NVDA', 'KO', 'JNJ', 'XOM', 'JPM']),
+        )
+      })
+    })
+
+    for (const route of ROUTES) {
+      test(`${route.path} stays within the viewport`, async ({ page }) => {
+        await page.goto(`./${route.path}`)
+        await expect(page.getByRole('heading', { name: route.ready })).toBeVisible()
+        const fits = await page.evaluate(
+          'document.documentElement.scrollWidth <= document.documentElement.clientWidth',
+        )
+        expect(fits).toBe(true)
+
+        if (vp.width === 768) {
+          await expect(page.locator('.watchlist ul')).toHaveCSS('flex-direction', 'row')
+        }
+      })
+    }
+
+    test('touch targets are at least 44px tall', async ({ page }) => {
+      await page.goto('./#/stock/AAPL')
+      await expect(page.getByRole('heading', { name: 'Price chart' })).toBeVisible()
+      const removeBox = await page.locator('.watchlist li .icon-btn').first().boundingBox()
+      const rangeBox = await page.getByRole('group', { name: 'Time range' }).getByRole('button').first().boundingBox()
+      expect(removeBox).toBeTruthy()
+      expect(rangeBox).toBeTruthy()
+      expect(removeBox!.height).toBeGreaterThanOrEqual(44)
+      expect(rangeBox!.height).toBeGreaterThanOrEqual(44)
+    })
+  })
+}
