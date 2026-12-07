@@ -150,7 +150,9 @@ def test_splits_do_not_leak_labels():
     t_end, v_end = np.datetime64(train_end), np.datetime64(val_end)
     # last label date of a train/val sample = window end + MAX_H rows, inside the same ticker
     assert pool.dates[tr + D.MAX_H].max() <= t_end
+    assert np.array_equal(pool.end_known[tr], pool.dates[tr + D.MAX_H])
     assert pool.dates[va].min() > t_end and pool.dates[va + D.MAX_H].max() <= v_end
+    assert np.array_equal(pool.end_known[va], pool.dates[va + D.MAX_H])
     assert pool.dates[te].min() > v_end
     assert (pool.ticker_id[tr + D.MAX_H] == pool.ticker_id[tr]).all()
     # windows never cross from one ticker into another
@@ -216,6 +218,82 @@ def test_range_bands_hit_each_volatility_group():
         assert np.mean(y[sel] < lo_b[sel]) == pytest.approx(0.10, abs=0.01)
         assert np.mean(y[sel] > hi_b[sel]) == pytest.approx(0.10, abs=0.01)
     assert bands["lower"][0] < 1.0 < bands["lower"][1]
+
+
+def _range_example():
+    """50 fit rows (10 per volatility group) plus two scored years.
+
+    Each group's standardized returns are [-2, -1 x4, 1 x4, 2]. The linear 0.9 quantile
+    sits at index 8.1, so both scales are 1.1 and the band around 0 is [-1.1, 1.1].
+    2022's three outcomes finish in 2023, so they do not enter the 2023 fit.
+    """
+    pattern = np.array([-2.0, -1, -1, -1, -1, 1, 1, 1, 1, 2])
+    y = np.tile(pattern, 5)
+    log_sigma = np.repeat(np.arange(5, dtype=float), 10)
+    n = len(y)
+    lo, mid, hi = np.full(n, -1.0), np.zeros(n), np.full(n, 1.0)
+    dates = np.full(n, np.datetime64("2019-06-01"))
+    end = np.full(n, np.datetime64("2019-09-01"))
+    score_y = np.array([0.0, 0.0, 5.0, 0.0, 2.0])
+    score_dates = np.array(["2022-06-01", "2022-07-01", "2022-08-01", "2023-06-01", "2023-07-01"], dtype="datetime64[D]")
+    # 2022 outcomes are known only in 2023, so the January 2023 fit cannot see them
+    score_end = np.array(["2023-04-01", "2023-04-01", "2023-04-01", "2023-09-01", "2023-09-01"], dtype="datetime64[D]")
+    return (
+        np.concatenate([lo, np.full(5, -1.0)]),
+        np.concatenate([mid, np.zeros(5)]),
+        np.concatenate([hi, np.full(5, 1.0)]),
+        np.concatenate([y, score_y]),
+        np.concatenate([log_sigma, np.zeros(5)]),
+        np.concatenate([dates, score_dates]),
+        np.concatenate([end, score_end]),
+    )
+
+
+def test_walk_forward_pooled_coverage_counts_scored_rows():
+    lo, mid, hi, y, sig, dates, end = _range_example()
+    got = E.walk_forward_range(lo, mid, hi, y, sig, dates, end, first_year=2022)
+    # 2022: 0, 0 inside [-1.1, 1.1] and 5 outside -> 2/3. 2023: 0 inside and 2 outside -> 1/2.
+    assert got["years"][2022]["bands"]["lower"] == pytest.approx([1.1] * 5)
+    assert got["years"][2022]["bands"]["upper"] == pytest.approx([1.1] * 5)
+    assert got["years"][2023]["bands"]["lower"] == pytest.approx([1.1] * 5)
+    assert got["years"][2022]["coverage"] == pytest.approx(2 / 3)
+    assert got["years"][2023]["coverage"] == pytest.approx(1 / 2)
+    assert got["coverage"] == pytest.approx(3 / 5)
+    assert got["years"][2022]["n"] + got["years"][2023]["n"] == 5
+
+
+def test_walk_forward_range_ignores_outcomes_unknown_at_the_cutoff():
+    lo, mid, hi, y, sig, dates, end = _range_example()
+    base = E.walk_forward_range(lo, mid, hi, y, sig, dates, end, first_year=2022)
+    poisoned = y.copy()
+    late = end >= np.datetime64("2022-01-01")
+    assert late.any()
+    poisoned[late] = 1e6
+    got = E.walk_forward_range(lo, mid, hi, poisoned, sig, dates, end, first_year=2022)
+    for side in ("sigma_edges", "lower", "upper"):
+        np.testing.assert_allclose(got["years"][2022]["bands"][side], base["years"][2022]["bands"][side])
+
+
+def test_walk_forward_range_ignores_rows_before_2018():
+    lo, mid, hi, y, sig, dates, end = _range_example()
+    base = E.walk_forward_range(lo, mid, hi, y, sig, dates, end, first_year=2022)
+    n = 20
+    # end_known is before 2022, so a missing date filter would let these dominate the 2022 quantiles
+    early = np.datetime64("2016-06-01")
+    got = E.walk_forward_range(
+        np.concatenate([lo, np.full(n, -1.0)]),
+        np.concatenate([mid, np.zeros(n)]),
+        np.concatenate([hi, np.full(n, 1.0)]),
+        np.concatenate([y, np.full(n, 1e6)]),
+        np.concatenate([sig, np.linspace(-1, 4, n)]),
+        np.concatenate([dates, np.full(n, early)]),
+        np.concatenate([end, np.full(n, np.datetime64("2016-09-01"))]),
+        first_year=2022,
+    )
+    assert got["coverage"] == pytest.approx(base["coverage"])
+    for side in ("sigma_edges", "lower", "upper"):
+        np.testing.assert_allclose(got["years"][2022]["bands"][side], base["years"][2022]["bands"][side])
+        np.testing.assert_allclose(got["bands"][side], base["bands"][side])
 
 
 def test_export_and_serve_roundtrip(tmp_path, monkeypatch):

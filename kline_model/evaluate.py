@@ -94,7 +94,7 @@ class AdjustmentScale:
 
 def fit_range_bands(lo: np.ndarray, mid: np.ndarray, hi: np.ndarray, y: np.ndarray, log_sigma: np.ndarray,
                     groups: int = 5, tail: float = 0.10) -> Dict[str, List[float]]:
-    """Per volatility group and per side, the scale that puts `tail` of validation outcomes outside.
+    """Per volatility group and per side, the scale that puts `tail` of these outcomes outside.
 
     One scale for every stock leaves low-volatility names (index ETFs) too narrow and high-volatility
     names too wide. Edges are the group quantiles of log_sigma; within a group the lower scale is the
@@ -124,6 +124,59 @@ def apply_range_bands(lo: np.ndarray, mid: np.ndarray, hi: np.ndarray, log_sigma
     mid_a = np.asarray(mid, dtype=float)
     hi_a = np.asarray(hi, dtype=float)
     return mid_a - lower[group] * (mid_a - lo_a), mid_a + upper[group] * (hi_a - mid_a)
+
+
+def walk_forward_range(lo: np.ndarray, mid: np.ndarray, hi: np.ndarray, y: np.ndarray, log_sigma: np.ndarray,
+                       sample_dates: np.ndarray, end_known: np.ndarray, first_year: int) -> Dict[str, object]:
+    """Refit the range each January on outcomes already known, and score that calendar year.
+
+    A fit row is dated on or after 2018-01-01 — earlier rows are the training period, whose quantiles
+    the network already fit — and its 63-day outcome (`end_known`) falls strictly before the cutoff.
+    Both horizons use that date: it is later than a 1-month outcome, so the 1-month fit stays conservative.
+    Year Y is scored on rows dated in Y whose return is known. The served widths use every such fit row.
+    """
+    lo, mid, hi, y = (np.asarray(a, dtype=float) for a in (lo, mid, hi, y))
+    log_sigma = np.asarray(log_sigma, dtype=float)
+    sample_dates = np.asarray(sample_dates, dtype="datetime64[D]")
+    end_known = np.asarray(end_known, dtype="datetime64[D]")
+    known = np.isfinite(y) & np.isfinite(lo) & np.isfinite(mid) & np.isfinite(hi) & np.isfinite(log_sigma)
+    fit_from = np.datetime64("2018-01-01")
+    eligible = known & (sample_dates >= fit_from) & ~np.isnat(end_known)
+    if not eligible.any():
+        raise ValueError("no row dated 2018 or later has a known 63-day outcome")
+
+    def scored(mask: np.ndarray, bands: Dict[str, List[float]]) -> tuple[float, List[object], np.ndarray]:
+        lo_b, hi_b = apply_range_bands(lo[mask], mid[mask], hi[mask], log_sigma[mask], bands)
+        hit = (y[mask] >= lo_b) & (y[mask] <= hi_b)
+        group = np.searchsorted(np.asarray(bands["sigma_edges"], dtype=float), log_sigma[mask])
+        groups: List[object] = []
+        for g in range(len(bands["lower"])):
+            sel = group == g
+            groups.append(float(hit[sel].mean()) if sel.any() else None)
+        return float(hit.mean()), groups, hit
+
+    last_year = int(sample_dates[known].astype("datetime64[Y]").astype(int).max() + 1970) if known.any() else first_year - 1
+    years: Dict[int, Dict[str, object]] = {}
+    hits: List[np.ndarray] = []
+    for year in range(int(first_year), last_year + 1):
+        cutoff = np.datetime64(f"{year}-01-01")
+        fit_m = eligible & (end_known < cutoff)
+        score_m = known & (sample_dates >= cutoff) & (sample_dates < np.datetime64(f"{year + 1}-01-01"))
+        if not score_m.any():
+            continue
+        if not fit_m.any():
+            raise ValueError(f"no outcomes known before {year} to fit the range")
+        bands = fit_range_bands(lo[fit_m], mid[fit_m], hi[fit_m], y[fit_m], log_sigma[fit_m])
+        coverage, groups, hit = scored(score_m, bands)
+        years[year] = {"coverage": coverage, "groups": groups, "bands": bands, "n": int(score_m.sum())}
+        hits.append(hit)
+    final = fit_range_bands(lo[eligible], mid[eligible], hi[eligible], y[eligible], log_sigma[eligible])
+    return {
+        "years": years,
+        "coverage": float(np.concatenate(hits).mean()) if hits else float("nan"),
+        "bands": final,
+        "outcomes_known_by": str(end_known[eligible].max()),
+    }
 
 
 class Platt:
