@@ -288,31 +288,46 @@ def evaluate_all(model: KLineNet, pool: D.Pool, dev: torch.device, args: argpars
     """Calibration and gates use served tickers only, so the verdict matches what the site can show."""
     va = D.served_rows(pool, pool.splits["val"], served)
     te = D.served_rows(pool, pool.splits["test"], served)
-    pv = predict(model, pool, va, dev)
-    pt = predict(model, pool, te, dev)
+    # One forward pass for validation and test. The range uses the 2018+ slice of it: training-period
+    # quantiles are too narrow because the network fit them in-sample.
+    rows = np.concatenate([va, te])
+    pred = predict(model, pool, rows, dev)
+    n_va = len(va)
+    pv = {k: v[:n_va] for k, v in pred.items()}
+    pt = {k: v[n_va:] for k, v in pred.items()}
     results: Dict[str, Dict] = {"up": {}, "beat": {}}
     calibration: Dict[str, Dict] = {}
     rng = np.random.default_rng(args.seed)
     tr = pool.splits["train"]
     tr_rows = rng.choice(tr, size=min(len(tr), args.baseline_samples), replace=False)
     X = {"train": summary_matrix(pool, tr_rows), "val": summary_matrix(pool, va), "test": summary_matrix(pool, te)}
+    use = pool.dates[rows] >= np.datetime64("2018-01-01")
+    idx = rows[use]
+    quant = pred["quant"][use]
+    sig = pool.scalars[idx, 0]
     for j, key in enumerate(F.HORIZONS):
         a_up, results["up"][key] = _gate_outcome("up", j, key, pv, pt, pool, va, te, X, tr_rows, args.seed)
         a_beat, results["beat"][key] = _gate_outcome("beat", j, key, pv, pt, pool, va, te, X, tr_rows, args.seed)
-        yv = pool.up[va, j]
-        mv = ~np.isnan(yv)
-        qv = pv["quant"][mv, j]
-        bands = E.fit_range_bands(qv[:, 0], qv[:, 1], qv[:, 2], pool.ret_z[va][mv, j], pool.scalars[va][mv, 0])
-        calibration[key] = {"adjustment_scale": a_up, "beat_adjustment_scale": a_beat, "range": bands}
+        y = pool.ret_z[idx, j].astype(np.float64)
+        y[np.isnan(pool.up[idx, j])] = np.nan  # same rows the up/down gate treats as known
+        wf = E.walk_forward_range(
+            quant[:, j, 0], quant[:, j, 1], quant[:, j, 2], y, sig,
+            pool.dates[idx], pool.end_known[idx], first_year=2022,
+        )
+        calibration[key] = {
+            "adjustment_scale": a_up, "beat_adjustment_scale": a_beat,
+            "range": wf["bands"],
+            "range_fit": {"from": "2018-01-01", "outcomes_known_by": wf["outcomes_known_by"]},
+        }
         res = results["up"][key]
-        if res.get("available"):
-            mt = ~np.isnan(pool.up[te, j])
-            q = pt["quant"][mt, j]
-            rz = pool.ret_z[te][mt, j]
-            lo, hi = E.apply_range_bands(q[:, 0], q[:, 1], q[:, 2], pool.scalars[te][mt, 0], bands)
-            coverage = float(np.mean((rz >= lo) & (rz <= hi)))
+        if wf["years"]:
+            coverage = float(wf["coverage"])
             res["range_coverage_p10_p90"] = coverage
             res["range_gate_passed"] = bool(E.RANGE_COVERAGE[0] <= coverage <= E.RANGE_COVERAGE[1])
+            res["range_walk_forward"] = {
+                str(year): {"coverage": info["coverage"], "groups": info["groups"]}
+                for year, info in wf["years"].items()
+            }
     # Volatility: realized 21-day swings are on average below the past year's, so "no change" is a
     # weak baseline. The model must beat both it and a constant (the served tickers' training-period
     # median ratio) by 5%, and win against each in MIN_BOOT_WIN of block resamples. The 21-day
@@ -414,8 +429,18 @@ def _reliability(title: str, what: str, results: Dict[str, Dict]) -> list:
                 lines.append(f"| {b['from']:.0%}-{b['to']:.0%} | {b['count']:,} | {b['avg_pred']:.1%} | {b['actual_up']:.1%} |")
             lines.append("")
         if "range_coverage_p10_p90" in r:
-            lines += ["", f"Likely-range (10th-90th percentile) coverage on test: {r['range_coverage_p10_p90']:.1%} (target 80%).",
-                      "The range is calibrated per volatility quintile on validation."]
+            lines += ["",
+                      f"Likely-range (10th-90th percentile) walk-forward coverage on 2022+: {r['range_coverage_p10_p90']:.1%} (target 80%).",
+                      "Widths are refit each January on outcomes already known (served rows from 2018-01-01 on, never the training period) and scored on that year."]
+            wf = r.get("range_walk_forward") or {}
+            if wf:
+                bits = [f"{year} {info['coverage']:.1%}" for year, info in wf.items()]
+                lines.append("Coverage by year: " + ", ".join(bits) + ".")
+                for year, info in wf.items():
+                    groups = info.get("groups") or []
+                    if groups:
+                        shown = " / ".join("n/a" if v is None else f"{v:.1%}" for v in groups)
+                        lines.append(f"{year} by volatility group (lowest to highest): {shown}.")
         lines.append("")
     return lines
 

@@ -40,8 +40,14 @@ Gate: lower Brier and log loss than the normal odds, ECE <= 0.03, and better in 
 | 65%-100% | 69 | 65.2% | 4.3% |
 
 
-Likely-range (10th-90th percentile) coverage on test: 77.5% (target 80%).
-The range is calibrated per volatility quintile on validation.
+Likely-range (10th-90th percentile) walk-forward coverage on 2022+: 78.1% (target 80%).
+Widths are refit each January on outcomes already known (served rows from 2018-01-01 on, never the training period) and scored on that year.
+Coverage by year: 2022 76.5%, 2023 78.6%, 2024 81.3%, 2025 78.9%, 2026 74.6%.
+2022 by volatility group (lowest to highest): 77.7% / 81.4% / 78.8% / 72.1% / 69.1%.
+2023 by volatility group (lowest to highest): 83.2% / 84.6% / 80.7% / 74.7% / 69.5%.
+2024 by volatility group (lowest to highest): 83.2% / 80.8% / 80.2% / 80.0% / 79.3%.
+2025 by volatility group (lowest to highest): 81.4% / 82.6% / 81.1% / 76.1% / 72.5%.
+2026 by volatility group (lowest to highest): 78.6% / 74.8% / 74.9% / 74.1% / 72.2%.
 
 ### 3m up vs down: when the model said X%, how often did the stock end higher?
 
@@ -62,8 +68,14 @@ The range is calibrated per volatility quintile on validation.
 | 65%-100% | 179,464 | 67.2% | 54.7% |
 
 
-Likely-range (10th-90th percentile) coverage on test: 78.5% (target 80%).
-The range is calibrated per volatility quintile on validation.
+Likely-range (10th-90th percentile) walk-forward coverage on 2022+: 78.9% (target 80%).
+Widths are refit each January on outcomes already known (served rows from 2018-01-01 on, never the training period) and scored on that year.
+Coverage by year: 2022 77.5%, 2023 76.3%, 2024 82.1%, 2025 77.9%, 2026 81.2%.
+2022 by volatility group (lowest to highest): 84.0% / 82.9% / 76.5% / 75.1% / 70.0%.
+2023 by volatility group (lowest to highest): 80.0% / 83.7% / 77.5% / 72.7% / 66.8%.
+2024 by volatility group (lowest to highest): 82.0% / 82.9% / 82.2% / 81.0% / 81.3%.
+2025 by volatility group (lowest to highest): 86.0% / 84.1% / 79.8% / 71.8% / 67.9%.
+2026 by volatility group (lowest to highest): 89.6% / 79.9% / 83.6% / 80.1% / 75.7%.
 
 ### 1m beats the S&P 500: when the model said X%, how often did the stock beat the S&P 500?
 
