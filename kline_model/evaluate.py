@@ -127,23 +127,25 @@ def apply_range_bands(lo: np.ndarray, mid: np.ndarray, hi: np.ndarray, log_sigma
 
 
 def walk_forward_range(lo: np.ndarray, mid: np.ndarray, hi: np.ndarray, y: np.ndarray, log_sigma: np.ndarray,
-                       sample_dates: np.ndarray, end_known: np.ndarray, first_year: int) -> Dict[str, object]:
+                       sample_dates: np.ndarray, end_known: np.ndarray, fit_from: np.datetime64,
+                       first_year: int) -> Dict[str, object]:
     """Refit the range each January on outcomes already known, and score that calendar year.
 
-    A fit row is dated on or after 2018-01-01 — earlier rows are the training period, whose quantiles
-    the network already fit — and its 63-day outcome (`end_known`) falls strictly before the cutoff.
-    Both horizons use that date: it is later than a 1-month outcome, so the 1-month fit stays conservative.
+    A fit row is dated on or after `fit_from` (the day after train end, matching validation's
+    `all_dates > t_end`) — earlier rows are the training period, whose quantiles the network already
+    fit — and its 63-day outcome (`end_known`) falls strictly before the cutoff. Both horizons use
+    that date: it is later than a 1-month outcome, so the 1-month fit stays conservative.
     Year Y is scored on rows dated in Y whose return is known. The served widths use every such fit row.
     """
     lo, mid, hi, y = (np.asarray(a, dtype=float) for a in (lo, mid, hi, y))
     log_sigma = np.asarray(log_sigma, dtype=float)
     sample_dates = np.asarray(sample_dates, dtype="datetime64[D]")
     end_known = np.asarray(end_known, dtype="datetime64[D]")
+    fit_from = np.datetime64(fit_from, "D")
     known = np.isfinite(y) & np.isfinite(lo) & np.isfinite(mid) & np.isfinite(hi) & np.isfinite(log_sigma)
-    fit_from = np.datetime64("2018-01-01")
     eligible = known & (sample_dates >= fit_from) & ~np.isnat(end_known)
     if not eligible.any():
-        raise ValueError("no row dated 2018 or later has a known 63-day outcome")
+        raise ValueError(f"no row dated on or after {fit_from} has a known 63-day outcome")
 
     def scored(mask: np.ndarray, bands: Dict[str, List[float]]) -> tuple[float, List[object], np.ndarray]:
         lo_b, hi_b = apply_range_bands(lo[mask], mid[mask], hi[mask], log_sigma[mask], bands)
