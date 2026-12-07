@@ -98,7 +98,6 @@ export default function App() {
   const [banner, setBanner] = useState(() => !readBannerDismissed())
   const current = route.page === 'stock' ? route.symbol : null
 
-  // Wake a sleeping Render free-plan API once per page load; ignore failures (the real request reports its own error).
   useEffect(() => {
     api.health().catch(() => undefined /* failures ignored: the real request reports its own error */)
   }, [])

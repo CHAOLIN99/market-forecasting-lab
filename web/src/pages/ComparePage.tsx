@@ -47,8 +47,8 @@ export function ComparePage({ symbols }: { symbols: string[] }) {
         <p>Comparing {picks.join(', ')}…</p>
         {waking && (
           <p className="muted">
-            The server naps when nobody is using it and is waking up. This can take up to a minute; the page will load by
-            itself.
+            This is taking longer than usual. If nobody has used the site for a while, the server is waking up, which can
+            take up to a minute. The page will load by itself.
           </p>
         )}
       </div>
