@@ -2,6 +2,16 @@
 
 export type HorizonKey = '1m' | '3m'
 
+/** Test-period bin for the normal odds when the model covers the stock. */
+export interface TestCheck {
+  from: number
+  to: number
+  actual_up: number
+  count: number
+  test_from: string
+  test_to: string
+}
+
 export interface Range {
   p10: number | null
   p50: number | null
@@ -169,14 +179,7 @@ export interface Analysis {
       range: Range
       source: 'blend' | 'history'
       /** Test-period bin for this figure when the model covers the stock; null if too thin or whole-history. */
-      test_check: null | {
-        from: number
-        to: number
-        actual_up: number
-        count: number
-        test_from: string
-        test_to: string
-      }
+      test_check: TestCheck | null
     }
   >
   similar_odds: { available: boolean; reason?: string; horizons?: Record<HorizonKey, SimilarHorizon> }

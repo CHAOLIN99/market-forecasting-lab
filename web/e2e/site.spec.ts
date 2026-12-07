@@ -54,7 +54,7 @@ test('stock page shows the chart, risk and odds', async ({ page }) => {
   await expect(horizons.getByRole('button')).toHaveText(['1 month', '3 months'])
   // Covered stub model: normal-odds test check under the headline (bin 60–65% → 51%).
   await expect(page.locator('.odds-card .test-check')).toContainText(/Test check: from 2022 to Dec 2026/)
-  await expect(page.locator('.odds-card .test-check')).toContainText(/60%–65%/)
+  await expect(page.locator('.odds-card .test-check')).toContainText(/when the normal odds were 60%–65%/)
   await expect(page.locator('.odds-card .test-check')).toContainText(/51% of the time/)
   // The volatility ratio comes from the API and reads the same in both places it appears.
   const ratio = (await page.locator('.glance').innerText()).match(/(\d+\.\d)×/)?.[1]

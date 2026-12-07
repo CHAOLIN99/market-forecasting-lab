@@ -18,11 +18,11 @@ from api import main
 from tests.fixtures import SyntheticProvider
 
 main.provider = SyntheticProvider()
-# No real model dir: browser tests must not load the committed ONNX or call FRED.
+# No model, so the browser tests never run the committed one on made-up prices or call FRED.
 os.environ["KLINE_MODEL_DIR"] = str(Path(__file__).resolve().parent / "no_model")
 
-# e2e_api historically returned not_deployed for every ticker. A schema-faithful stub lets
-# Playwright assert the normal-odds test_check line without inventing a different response shape.
+# Stub a covered model so the browser tests get the real response shape (including
+# normal-odds test_check) without loading the committed ONNX or calling FRED.
 _COVERED = {"AAPL", "KO", "SPY"}
 
 
