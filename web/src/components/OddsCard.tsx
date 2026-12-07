@@ -195,7 +195,7 @@ function TrackRecord({ data }: { data: Analysis }) {
   return (
     <details className="track">
       <summary>
-        How reliable are these odds? <span className="muted">(<Term k="track_record">track record</Term>)</span>
+        How reliable are these odds? <span className="muted">(<Term k="track_record" after=")">track record</Term></span>
       </summary>
       <p className="muted">
         For every week since {first?.from ? longDate(first.from) : 'three years ago'} we computed the odds as if it were that day,

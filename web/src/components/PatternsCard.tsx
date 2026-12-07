@@ -13,7 +13,7 @@ export function PatternsCard({ data }: { data: Analysis }) {
   return (
     <section className="card" aria-labelledby="patterns-title">
       <h2 id="patterns-title">
-        <Term k="pattern">Candlestick patterns</Term>: do they work on {data.symbol}?
+        <Term k="pattern" after=":">Candlestick patterns</Term> do they work on {data.symbol}?
       </h2>
       {recent.length > 0 ? (
         <p>

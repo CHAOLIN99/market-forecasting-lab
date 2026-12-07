@@ -239,8 +239,9 @@ export function KLineChart({ data, theme }: { data: Analysis; theme: Theme }) {
         {chip('patterns', <>Patterns</>)}
         {chip('rsi', <>RSI</>)}
         <span className="chip-help">
-          What are these? <Term k="moving_average">averages</Term>,{' '}
-          <Term k="bollinger">bands</Term>, <Term k="pattern">patterns</Term>, <Term k="rsi">RSI</Term>
+          What are these? <Term k="moving_average" after=",">averages</Term>{' '}
+          <Term k="bollinger" after=",">bands</Term> <Term k="pattern" after=",">patterns</Term>{' '}
+          <Term k="rsi">RSI</Term>
         </span>
       </div>
       <div ref={mainRef} className="chart-main" />

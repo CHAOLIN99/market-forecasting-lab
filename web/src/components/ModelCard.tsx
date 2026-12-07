@@ -6,12 +6,14 @@ import { Term } from './Term'
 function SplitBar({ up }: { up: number }) {
   const upPct = Math.round(up * 100)
   return (
-    <div className="split" role="img" aria-label={`${upPct}% chance higher, ${100 - upPct}% chance lower`}>
-      <div className="split-up" style={{ width: `${upPct}%` }}>
-        <span>▲ Up {upPct}%</span>
+    <div className="split-wrap" role="img" aria-label={`${upPct}% chance higher, ${100 - upPct}% chance lower`}>
+      <div className="split-labels">
+        <span className="up">▲ Up {upPct}%</span>
+        <span className="down">Down {100 - upPct}% ▼</span>
       </div>
-      <div className="split-down" style={{ width: `${100 - upPct}%` }}>
-        <span>Down {100 - upPct}% ▼</span>
+      <div className="split">
+        <div className="split-up" style={{ width: `${upPct}%` }} />
+        <div className="split-down" style={{ width: `${100 - upPct}%` }} />
       </div>
     </div>
   )

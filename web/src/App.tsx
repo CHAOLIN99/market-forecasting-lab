@@ -139,6 +139,9 @@ export default function App() {
           <img src={`${import.meta.env.BASE_URL}apple-touch-icon.png`} alt="" width={26} height={26} />
           <span>Candle Compass</span>
         </a>
+        <button type="button" className="icon-btn theme-toggle" onClick={toggle} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>
+          {theme === 'dark' ? '☀' : '☾'}
+        </button>
         <SearchBox onPick={(s) => go(`/stock/${s}`)} />
         <nav className="nav" aria-label="Main">
           <a href="#/compare" className={route.page === 'compare' ? 'on' : ''} aria-current={route.page === 'compare' ? 'page' : undefined}>
@@ -147,9 +150,6 @@ export default function App() {
           <a href="#/learn" className={route.page === 'learn' ? 'on' : ''} aria-current={route.page === 'learn' ? 'page' : undefined}>
             Learn the basics
           </a>
-          <button type="button" className="icon-btn" onClick={toggle} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>
-            {theme === 'dark' ? '☀' : '☾'}
-          </button>
         </nav>
       </header>
 
