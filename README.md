@@ -443,3 +443,7 @@ The dashboard is intentionally a no-build vanilla JS app. Smoothness comes from:
 - **CSS var cache** — invalidated on theme flip; chart colors are then re-derived without recreating charts.
 
 The research dashboard has no database, no Node and no framework: results are static JSON, there's nothing to persist, and the component tree is small enough that a framework would add cost without paying it back. (The separate Candle Compass site in `web/` uses React by choice.)
+
+## License
+
+Code: [MIT](LICENSE). Price data comes from Yahoo Finance via yfinance and is not covered by this license (see **Data licensing** above).
