@@ -24,7 +24,7 @@ python -m kline_model.data                              # cache prices + VIX (in
 python -m kline_model.train --limit 40 --epochs 3 --epoch-samples 60000 --out <scratch>  # smoke run; never into saved_models/kline
 ```
 
-Environment: `KLINE_MODEL_DIR`, `ALLOWED_ORIGINS`, `RATE_LIMIT_PER_MIN`, `TRUST_PROXY` (README). CI (`ci.yml`) runs `scripts/check.sh --base`, the full pytest suite and Playwright on every PR; a skipped hook still cannot merge.
+Environment: `KLINE_MODEL_DIR`, `ALLOWED_ORIGINS`, `RATE_LIMIT_PER_MIN`, `TRUST_PROXY` (docs/candle-compass.md). CI (`ci.yml`) runs `scripts/check.sh --base`, the full pytest suite and Playwright on every PR; a skipped hook still cannot merge.
 
 ## Time-series correctness (highest risk)
 
