@@ -34,7 +34,7 @@ jobs:
       - name: Install Python dependencies (CPU torch)
         run: |
           pip install --extra-index-url https://download.pytorch.org/whl/cpu \
-            -r requirements.txt -r api/requirements.txt ruff
+            -r requirements.txt -r api/requirements.txt -c constraints.txt ruff pytest-cov diff-cover
       - name: Install web dependencies
         run: npm ci --prefix web
       - name: Check every change since the base
@@ -45,8 +45,14 @@ jobs:
           # A new branch has no usable "before" commit; fall back to the repository's first commit.
           if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then BASE=$(git rev-list --max-parents=0 HEAD); fi
           scripts/check.sh --base "$BASE"
-      - name: Unit and API tests
-        run: python -m pytest tests -q
+      - name: Unit and API tests (with coverage)
+        run: python -m pytest tests -q --cov=. --cov-report=xml
+      - name: Coverage of the lines this PR changes (report only)
+        if: github.event_name == 'pull_request'
+        run: |
+          diff-cover coverage.xml --compare-branch "${{ github.event.pull_request.base.sha }}" \
+            --markdown-report diff-cover.md || true
+          cat diff-cover.md >> "$GITHUB_STEP_SUMMARY"
 
   e2e:
     runs-on: ubuntu-latest
@@ -62,7 +68,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Install API dependencies
-        run: pip install -r api/requirements.txt
+        run: pip install -r api/requirements.txt -c constraints.txt
       - name: Install web dependencies and browser
         working-directory: web
         run: |
