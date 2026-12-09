@@ -338,7 +338,7 @@ table), shown like the model's, so a beginner can see how reliable even the fall
 
 **Disclosure.** We found this problem by looking at the 2022+ test period. The fix is chosen on
 validation only, but the decision to fix it was informed by the test period, so v3's report must
-say the test period is no longer completely untouched for the normal odds (CLAUDE.md 4.5).
+say the test period is no longer completely untouched for the normal odds (AGENTS.md, time-series correctness).
 
 ## 14. Order of work after approval
 
