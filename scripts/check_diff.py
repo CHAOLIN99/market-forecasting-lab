@@ -102,7 +102,7 @@ def check(changes: Dict[str, List[Tuple[int, str]]], new_files: List[str]) -> Li
                 if DEBUG.search(line):
                     found.append(f"{where}: debug statement")
                 if MARKER.search(line):
-                    found.append(f"{where}: TODO/FIXME marker; do the work or record it in CLAUDE.md known gaps")
+                    found.append(f"{where}: TODO/FIXME marker; do the work or record it in docs/decisions.md known gaps")
                 if ext == ".py" and re.match(r"\s*(pass|continue)\s*$", line) and re.match(r"\s*except\b.*:\s*$", prev):
                     found.append(f"{where}: silent except; log, warn or record what failed")
                 text = comment_text(path, line)

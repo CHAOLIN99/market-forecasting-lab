@@ -14,7 +14,7 @@ test.afterEach(() => {
 })
 
 async function noAdviceWords(page: Page) {
-  // The site gives odds and history, never trading instructions (CLAUDE.md, Candle Compass frontend).
+  // The site gives odds and history, never trading instructions (AGENTS.md, Honesty rules).
   await expect(page.locator('main')).not.toContainText(/\b(BUY|SELL|HOLD)\b/)
 }
 
