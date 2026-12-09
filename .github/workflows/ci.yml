@@ -30,7 +30,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Agent instructions stay under budget
-        run: test "$(wc -l < AGENTS.md)" -le 200
+        run: test "$(wc -l < AGENTS.md)" -le 120 && test "$(readlink CLAUDE.md)" = AGENTS.md
       - name: Install Python dependencies (CPU torch)
         run: |
           pip install --extra-index-url https://download.pytorch.org/whl/cpu \
