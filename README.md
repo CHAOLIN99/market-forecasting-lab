@@ -18,7 +18,7 @@ The gate is the point of the project: a model's odds reach the page only if they
 ## Quick start
 
 ```bash
-python -m venv .venv && .venv/bin/pip install -r requirements.txt -r api/requirements.txt
+python -m venv .venv && .venv/bin/pip install -r requirements.txt -r api/requirements.txt -c constraints.txt
 .venv/bin/python -m pytest tests -q                 # tests
 .venv/bin/uvicorn api.main:app --port 8000          # Candle Compass API
 cd web && npm ci && npm run dev                     # Candle Compass site on :5173

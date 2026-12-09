@@ -33,3 +33,6 @@ slurm_logs/
 
 # Training-universe price cache (re-create with: python -m kline_model.data)
 data/universe/
+coverage.xml
+.coverage
+diff-cover.md

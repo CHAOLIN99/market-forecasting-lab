@@ -37,7 +37,7 @@ The original research pipeline (per-ticker next-day forecasting) is described in
 ### Run it (development)
 
 ```bash
-uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -r requirements.txt -r api/requirements.txt
+uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -r requirements.txt -r api/requirements.txt -c constraints.txt
 .venv/bin/uvicorn api.main:app --reload --port 8000     # API on :8000
 cd web && npm install && npm run dev                     # site on http://localhost:5173 (proxies /api)
 ```
