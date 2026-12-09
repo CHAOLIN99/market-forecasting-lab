@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
+  CandlestickSeries,
   ColorType,
   CrosshairMode,
+  HistogramSeries,
+  LineSeries,
   LineStyle,
   createChart,
+  createSeriesMarkers,
   type IChartApi,
   type ISeriesApi,
+  type ISeriesMarkersPluginApi,
   type SeriesMarker,
   type Time,
 } from 'lightweight-charts'
@@ -40,6 +45,7 @@ export function KLineChart({ data, theme }: { data: Analysis; theme: Theme }) {
   const rsiRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<IChartApi | null>(null)
   const seriesRef = useRef<Partial<Record<Overlay | 'candles' | 'bbLower', ISeriesApi<'Line'> | ISeriesApi<'Candlestick'>>>>({})
+  const markersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null)
   const [overlays, setOverlays] = useState<Record<Overlay, boolean>>({
     sma20: false,
     sma50: true,
@@ -96,7 +102,7 @@ export function KLineChart({ data, theme }: { data: Analysis; theme: Theme }) {
       handleScale: { mouseWheel: false, pinch: true, axisPressedMouseMove: { time: true, price: false } },
     }
     const chart = createChart(mainRef.current, base)
-    const candles = chart.addCandlestickSeries({
+    const candles = chart.addSeries(CandlestickSeries, {
       upColor: up,
       downColor: down,
       wickUpColor: up,
@@ -107,7 +113,7 @@ export function KLineChart({ data, theme }: { data: Analysis; theme: Theme }) {
       priceFormat: data.last_close >= 1000 ? { type: 'price', precision: 0, minMove: 1 } : { type: 'price', precision: 2, minMove: 0.01 },
     })
     candles.setData(data.bars.map((b) => ({ time: b.time as Time, open: b.open, high: b.high, low: b.low, close: b.close })))
-    const volume = chart.addHistogramSeries({ priceFormat: { type: 'volume' }, priceScaleId: '', lastValueVisible: false, priceLineVisible: false })
+    const volume = chart.addSeries(HistogramSeries, { priceFormat: { type: 'volume' }, priceScaleId: '', lastValueVisible: false, priceLineVisible: false })
     volume.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } })
     candles.priceScale().applyOptions({ scaleMargins: { top: 0.06, bottom: 0.22 } })
     const upVol = `${up}55`
@@ -116,12 +122,13 @@ export function KLineChart({ data, theme }: { data: Analysis; theme: Theme }) {
 
     const t = data.indicators.time
     const mk = (values: (number | null)[], color: string, style: LineStyle = LineStyle.Solid) => {
-      const s = chart.addLineSeries({ color, lineWidth: 1, lineStyle: style, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false })
+      const s = chart.addSeries(LineSeries, { color, lineWidth: 1, lineStyle: style, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false })
       s.setData(lineData(t, values))
       return s
     }
     const s = seriesRef.current
     s.candles = candles
+    markersRef.current = createSeriesMarkers(candles, [])
     s.sma20 = mk(data.indicators.sma20, cssVar('--c-sma20'))
     s.sma50 = mk(data.indicators.sma50, cssVar('--c-sma50'))
     s.sma200 = mk(data.indicators.sma200, cssVar('--c-sma200'))
@@ -137,7 +144,7 @@ export function KLineChart({ data, theme }: { data: Analysis; theme: Theme }) {
       handleScroll: false,
       handleScale: false,
     })
-    const rsiLine = rsiChart.addLineSeries({ color: cssVar('--accent'), lineWidth: 1, priceLineVisible: false, lastValueVisible: true })
+    const rsiLine = rsiChart.addSeries(LineSeries, { color: cssVar('--accent'), lineWidth: 1, priceLineVisible: false, lastValueVisible: true })
     rsiLine.setData(lineData(t, data.indicators.rsi14))
     rsiLine.createPriceLine({ price: 70, color: down, lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: true, title: '' })
     rsiLine.createPriceLine({ price: 30, color: up, lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: true, title: '' })
@@ -159,6 +166,7 @@ export function KLineChart({ data, theme }: { data: Analysis; theme: Theme }) {
       rsiChart.remove()
       chartRef.current = null
       seriesRef.current = {}
+      markersRef.current = null
     }
   }, [data, theme, barsByTime])
 
@@ -170,7 +178,7 @@ export function KLineChart({ data, theme }: { data: Analysis; theme: Theme }) {
     s.sma200?.applyOptions({ visible: overlays.sma200 })
     s.bands?.applyOptions({ visible: overlays.bands })
     s.bbLower?.applyOptions({ visible: overlays.bands })
-    ;(s.candles as ISeriesApi<'Candlestick'> | undefined)?.setMarkers(overlays.patterns ? markers : [])
+    markersRef.current?.setMarkers(overlays.patterns ? markers : [])
   }, [overlays, markers, data, theme])
 
   // Visible range.
