@@ -1,19 +1,33 @@
-# Market Forecasting Lab
+# Candle Compass
 
 > **Educational project, not financial advice.** Everything here describes the past. Nothing in this repository tells anyone to buy or sell.
 
-Two projects share this repository and one Python environment:
+**Most stock-prediction demos show confident odds that are no better than a coin flip.
+This one shows odds only after they pass an honesty test on data the model has never seen.**
 
-1. **[Candle Compass](docs/candle-compass.md)**: a website that shows people new to investing what a stock's price has done, how bumpy it has been, and calibrated up/down odds, each with an honest note on how far to trust it. **Live: <https://chaolin99.github.io/market-forecasting-lab/>**
-2. **[Research pipeline](docs/research-pipeline.md)**: next-day return forecasts for five tech stocks with classical, time-series and deep-learning models, an ensemble, and an offline dashboard.
+**▶ Live: <https://chaolin99.github.io/market-forecasting-lab/>**
 
 ![Candle Compass home page](docs/img/candle-compass.jpg)
 
-## The honest result
+## The honesty gate
 
-The served K-line model **failed its honesty gate** on both horizons (1 and 3 months): validation picked epoch 0, so its up/down odds equal the "normal odds" (a blend of the stock's own 10-year rate and the pooled rate) and cannot beat them on the 2022+ test period (test AUC 0.47 / 0.48). The site shows the normal odds and says why. The likely-range and volatility forecasts passed and are shown. Numbers and method: [`saved_models/kline/report.md`](saved_models/kline/report.md), [docs/candle-compass.md](docs/candle-compass.md#status-as-of-2026-12-06).
+A model's up/down odds reach the page only if, on the 2022+ test period, they:
 
-The gate is the point of the project: a model's odds reach the page only if they are calibrated (ECE ≤ 0.03), beat the base rate on Brier and log loss, and win at least 97.5% of month-block bootstrap resamples.
+1. are calibrated (expected calibration error ≤ 0.03),
+2. beat the "normal odds" (a blend of the stock's own 10-year rate and the pooled rate) on both Brier score and log loss, and
+3. win at least 97.5% of month-block bootstrap resamples.
+
+**The current model failed.** Validation picked epoch 0, so its odds equal the normal odds, and test AUC was
+0.47 / 0.48 on the 1- and 3-month horizons. The site shows the normal odds and says why.
+The likely-range and volatility forecasts passed and are shown. Numbers and method:
+[`saved_models/kline/report.md`](saved_models/kline/report.md), [docs/candle-compass.md](docs/candle-compass.md#status-as-of-2026-12-06).
+
+## What's in the repo
+
+| Part | What it is |
+|---|---|
+| **Candle Compass** ([docs](docs/candle-compass.md)) | FastAPI backend and TypeScript site for people new to investing: price history, volatility, likely range, and gated up/down odds for 500 US stocks and ETFs |
+| **Research pipeline** ([docs](docs/research-pipeline.md)) | Next-day return forecasts for META, NVDA, AMD, MSFT and QCOM with classical, time-series and deep-learning models, an ensemble, and an offline dashboard |
 
 ## Quick start
 
