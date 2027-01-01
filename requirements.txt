@@ -1,23 +1,23 @@
-yfinance>=1.8.0
+yfinance>=1.9.0
 pandas>=3.1.2
-numpy>=2.5.5
+numpy>=2.6.0
 scikit-learn>=1.9.1
 # Optional: pip install sklearn-contrib-py-earth  (MARS); otherwise Ridge is used as fallback
-xgboost>=3.4.1
+xgboost>=3.5.0
 lightgbm>=4.7.0
-torch>=2.15.0   # export uses dynamo=False; --optimizer muon needs 2.9
+torch>=2.16.0   # export uses dynamo=False; --optimizer muon needs 2.9
 statsmodels>=0.15.0
 pmdarima>=2.1.1
 hmmlearn>=0.3.3
 joblib>=1.6.0
-pyarrow>=26.0.1
+pyarrow>=27.0.0
 matplotlib>=3.11.2
 seaborn>=0.13.2
-tqdm>=4.70.1
+tqdm>=4.70.2
 shap>=0.54.1
 scipy>=1.18.1
 tabulate>=0.10.0
 # K-line model (kline_model/): ONNX export + price provider client
-onnx>=1.23.2
+onnx>=1.24.0
 onnxruntime>=1.32.0
 httpx>=0.29.0
